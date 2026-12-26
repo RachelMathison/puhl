@@ -213,3 +213,14 @@
   --watermark-image:#{'url("../images/site/puhl_logo.png")'};
   --page-background: linear-gradient(150deg, #ce2324 0%, #f5743b 20%, #eba433 40%, #11b19d 60%, #167dbc 80%, #46296b 100%);
 }
+
+:root[data-site-theme="scissor"] {
+  --primary:#f73d47;
+  --primary-deep:#6f0039;
+  --subtitle-color:#f73d47;
+  --on-primary:#111111;
+  --accent:#f8dbaf;
+  --on-accent:#6f0039;
+  --header-logo-image:#{'url("../images/teams/scissor.png")'};
+  --watermark-image:#{'url("../images/teams/scissor.png")'};
+}

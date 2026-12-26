@@ -1,9 +1,65 @@
-# Add future seasons under seasons, then select the current one here.
-active_season: fall_2026
+# Copy a season, update the IDs and tags, remove draft, then set active_season.
+# draft: true hides unfinished seasons from the team selector.
+# Team keys match the stable ids in league_structure.yml.
+active_season: spring_2027
 seasons:
+  spring_2027:
+    name: "Spring 2027"
+    subseason: "969992"
+    divisions:
+      comp:
+        standings_id: "9697081"
+        calendar_tags: "9697081,9697082,9697083,9697084,9697085,9697096"
+        team_ids:
+          bushtits: "10707408"
+          eagles: "10707409"
+          hooters: "10707410"
+          shags: "10707411"
+          scissor: "10707430"
+      rec:
+        standings_id: "9697086"
+        calendar_tags: "9697086,9697087,9697088,9697089,9697090"
+        team_ids:
+          boobies: "10707412"
+          coqs: "10707413"
+          flamingos: "10707414"
+          flying: "10707415"
+      novice:
+        standings_id: "9697091"
+        calendar_tags: "9697091,9697092,9697093,9697094,9697095"
+        team_ids:
+          penguins: "10707416"
+          two cans: "10707417"
+          pigeons: "10707418"
+          honkers: "10707419"
   fall_2026:
     name: "Fall 2026"
     subseason: "964738"
-    # Extra games included in this season's reported team GP totals.
+    # Extra games included in reported team GP totals.
     team_stats_gp_adjustments:
       novice: 6
+    divisions:
+      comp:
+        standings_id: "9565189"
+        calendar_tags: "9565189,9565371,9565372,9565373,9565374"
+        team_ids:
+          bushtits: "10598437"
+          eagles: "10598436"
+          hooters: "10598438"
+          shags: "10598435"
+      rec:
+        standings_id: "9565190"
+        calendar_tags: "9565190,9565382,9565383,9565384,9565385"
+        team_ids:
+          boobies: "10598440"
+          coqs: "10598442"
+          flamingos: "10598441"
+          flying: "10598443"
+      novice:
+        standings_id: "9565195"
+        calendar_tags: "9565195,9565397,9565398,9565399,9565400"
+        team_ids:
+          penguins: "10598445"
+          two cans: "10598444"
+          pigeons: "10598447"
+          honkers: "10598446"

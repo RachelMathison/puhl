@@ -12,6 +12,7 @@ permalink: /team/
     <label for="team-season">Season</label>
     <select id="team-season" name="season">
       {% for season in site.data.season_config.seasons %}
+      {% if season[1].draft %}{% continue %}{% endif %}
       <option value="{{ season[0] | escape }}">{{ season[1].name | escape }}</option>
       {% endfor %}
     </select>
@@ -92,20 +93,17 @@ permalink: /team/
 <script src="{{ '/assets/js/team-calendar.js' | relative_url }}"></script>
 <script>
 (() => {
-  const divisions = {% include league-structure-json.html %};
-  const statsApi = {{ site.data.api_config.stats_api_url | jsonify }};
-  {% capture team_stats_api_url_with_teams %}{% include stats-api-url.html url=site.data.api_config.team_stats_api_url %}{% endcapture %}
-  const teamStatsApi = {{ team_stats_api_url_with_teams | strip | jsonify }};
+  const { key: seasonKey, divisions, subseason } = window.teamSeason;
   const params = new URLSearchParams(window.location.search);
-  const seasons = {{ site.data.season_config.seasons | jsonify }};
-  const activeSeason = {{ site.data.season_config.active_season | jsonify }};
-  const seasonKey = Object.hasOwn(seasons, params.get('season')) ? params.get('season') : activeSeason;
-  const subseason = seasons[seasonKey].subseason;
-  Object.values(divisions).forEach(division => {
-    const url = new URL(division.standingsUrl);
+  const statsApi = {{ site.data.api_config.stats_api_url | jsonify }};
+  const teamStatsApi = {{ site.data.api_config.team_stats_api_url | jsonify }};
+  function seasonStatsUrl(endpoint) {
+    const url = new URL(endpoint, window.location.href);
+    const ids = Object.values(divisions).flatMap(division => division.teams.map(team => team.statsTeamId));
     url.searchParams.set('subseason', subseason);
-    division.standingsUrl = url.href;
-  });
+    url.searchParams.set('team_ids', ids.join(','));
+    return url;
+  }
   const teamId = params.get('team') || params.get('team_id') || params.get('id');
   const status = document.getElementById('team-status');
   const normalize = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -130,7 +128,7 @@ permalink: /team/
 
   document.getElementById('team-title').textContent = team.name;
   const headingLogo = document.getElementById('team-heading-logo');
-  headingLogo.src = window.siteAssetUrl(team.imagePath || '/assets/images/default.png');
+  headingLogo.src = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
   headingLogo.hidden = false;
   document.title = `${team.name} · ${document.title}`;
   status.textContent = '';
@@ -142,6 +140,7 @@ permalink: /team/
   seasonSelect.value = seasonKey;
   seasonSelect.addEventListener('change', () => {
     const url = new URL(window.location.href);
+    url.searchParams.set('team', team.id);
     url.searchParams.set('season', seasonSelect.value);
     window.location.assign(url.href);
   });
@@ -211,8 +210,7 @@ permalink: /team/
     const container = document.getElementById('team-stats-content');
     try {
       if (!teamStatsApi) throw new Error('Team statistics are not configured.');
-      const url = new URL(teamStatsApi, window.location.href);
-      url.searchParams.set('subseason', subseason);
+      const url = seasonStatsUrl(teamStatsApi);
       const data = await fetchJson(url);
       const identifiers = [team.name, team.id, ...(team.statsAliases || [])].map(normalize).filter(Boolean);
       const rows = data.teams || [];
@@ -409,16 +407,13 @@ permalink: /team/
     }
   }
 
-  {% capture stats_api_url_with_teams %}{% include stats-api-url.html url=site.data.api_config.stats_api_url %}{% endcapture %}
   let teamEvents = [];
   const scheduleStatus = document.getElementById('team-schedule-status');
   const scheduleContainer = document.getElementById('team-games');
   const divisionKey = Object.keys(divisions).find(key => divisions[key] === team.division);
-  const scheduleStatsUrl = new URL({{ stats_api_url_with_teams | strip | jsonify }});
-  scheduleStatsUrl.searchParams.set('subseason', subseason);
   const games = window.createLeagueGames({
     divisions: { [divisionKey]: team.division },
-    statsUrl: scheduleStatsUrl.href,
+    statsUrl: seasonStatsUrl(statsApi).href,
     returnTeam: true,
     onUpdate: renderTeamSchedule
   });

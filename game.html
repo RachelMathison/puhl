@@ -89,7 +89,7 @@ permalink: /game/
 
   function teamLogo(team) {
     const config = configuredTeam(team.name);
-    const path = config?.imagePath || window.pageTeamLogos?.[team.name] || window.pageTeamLogos?.default || '';
+    const path = config?.imagePath || window.defaultTeamLogo;
     return window.siteAssetUrl(path);
   }
 
@@ -233,7 +233,7 @@ permalink: /game/
         ? (numericScore > otherScore ? 'is-winner' : numericScore < otherScore ? 'is-loser' : '')
         : '';
       return `<div class="game-detail-series-team ${resultClass}">
-        <img src="${escapeHtml(window.siteAssetUrl(team.imagePath || window.pageTeamLogos?.[team.name] || window.pageTeamLogos?.default || ''))}" alt="">
+        <img src="${escapeHtml(window.siteAssetUrl(team.imagePath || window.defaultTeamLogo))}" alt="">
         <strong>${escapeHtml(team.abbreviation || team.name)}</strong>
         ${isPast ? `<b>${escapeHtml(score)}</b>` : ''}
       </div>`;
@@ -682,7 +682,9 @@ permalink: /game/
   }
 
   function renderGameSheet(game) {
-    const teams = Array.isArray(game.teams) ? game.teams : [];
+    const teams = Array.isArray(game.teams) ? game.teams.map(team => ({
+      ...team, name: configuredTeam(team.name)?.name || team.name
+    })) : [];
     if (!teams.length) throw new Error('No team scores were included in the game sheet.');
     const matchup = teams.map(team => team.name).join(' at ');
     title.textContent = matchup || 'Game Details';

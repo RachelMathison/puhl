@@ -1,0 +1,10 @@
+{
+    {% for entry in site.data.season_config.seasons %}
+      {% if entry[1].draft %}{% continue %}{% endif %}
+      {% assign season_data = entry[1] %}
+      {{ entry[0] | jsonify }}: {
+        subseason: {{ season_data.subseason | jsonify }},
+        divisions: {% include league-structure-json.html season=season_data %}
+      },
+    {% endfor %}
+  }

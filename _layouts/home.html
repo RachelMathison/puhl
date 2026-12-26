@@ -4,11 +4,6 @@ layout: default
 
 <script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js"></script>
 
-<script>
-  const teamLogos = Object.fromEntries(Object.entries({{ site.data.team_logos | jsonify }})
-    .map(([key, path]) => [key, window.siteAssetUrl(path)]));
-</script>
-
 {% include theme-controls.html id_prefix="home" variant="home-theme-controls" %}
 
 <main class="home-division-grid" aria-label="League divisions">
@@ -49,12 +44,11 @@ layout: default
 document.addEventListener('DOMContentLoaded', function () {
   const HOME_DIVISION_ORDER = ['novice', 'rec', 'comp'];
   const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
-  const DEFAULT_TEAM_LOGO = teamLogos.default || '';
   const standingsRequests = new Map();
 
   Object.values(LEAGUE_STRUCTURE).forEach(division => {
     (division.teams || []).forEach(team => {
-      team.imagePath = window.siteAssetUrl(team.imagePath || teamLogos[team.name] || DEFAULT_TEAM_LOGO);
+      team.imagePath = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
     });
   });
 
@@ -75,21 +69,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function getMatchedTeams(title, division) {
-    const normalizedTitle = decodeHtmlEntities(title).toLowerCase();
-    const matches = [];
-    (division.teams || []).forEach(team => {
-      const identifiers = [team.id, team.name, ...(team.statsAliases || [])].filter(Boolean);
-      identifiers.forEach(identifier => {
-        const pattern = String(identifier).toLowerCase().trim().split(/\s+/)
-          .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-          .join('[\\s_-]+');
-        const match = new RegExp(`(^|[^a-z0-9])(${pattern})(?=$|[^a-z0-9])`).exec(normalizedTitle);
-        if (match) matches.push({ team, index: match.index + match[1].length });
-      });
-    });
-    matches.sort((a, b) => a.index - b.index);
-    return matches.filter((match, index) => matches.findIndex(item => item.team.id === match.team.id) === index)
-      .slice(0, 2).map(match => match.team);
+    return window.puhlTeams.matchedTeams(decodeHtmlEntities(title), division.teams);
   }
 
   function findTeamStanding(team, rows) {
@@ -160,17 +140,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  function getStandingsLogo(teamName, division) {
-    const normalizedName = normalizeTeamName(teamName);
-    const team = (division.teams || []).find(candidate => {
-      const identifiers = [candidate.name, candidate.id, ...(candidate.statsAliases || [])]
-        .map(normalizeTeamName).filter(Boolean);
-      return identifiers.some(identifier => normalizedName === identifier ||
-        (identifier.length >= 5 && normalizedName.includes(identifier)));
-    });
-    return team?.imagePath || DEFAULT_TEAM_LOGO;
-  }
-
   function getDivisionStandings(divisionKey, division) {
     if (!standingsRequests.has(divisionKey)) {
       standingsRequests.set(divisionKey, fetch(division.standingsUrl).then(async response => {
@@ -190,8 +159,10 @@ document.addEventListener('DOMContentLoaded', function () {
       const rows = await getDivisionStandings(divisionKey, division);
       rows.sort((a, b) => Number(b.PTS || 0) - Number(a.PTS || 0));
       tbody.innerHTML = rows.length ? rows.map((row, index) => {
-        const teamName = decodeHtmlEntities(row.Team || 'Unknown');
-        const logo = getStandingsLogo(teamName, division);
+        const label = decodeHtmlEntities(row.Team || 'Unknown');
+        const team = window.puhlTeams.find(division.teams, label);
+        const teamName = team?.name || label;
+        const logo = team?.imagePath || window.defaultTeamLogo;
         return `<tr>
           <td class="home-standings-rank">${index + 1}</td>
           <td><div class="home-standings-team"><img src="${escapeHtml(logo)}" alt=""><span>${escapeHtml(teamName)}</span></div></td>

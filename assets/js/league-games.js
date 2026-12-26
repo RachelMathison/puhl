@@ -1,7 +1,6 @@
 // Shared calendar loading, team matching, score cards, and scoresheet caching.
 window.createLeagueGames = function ({ divisions: LEAGUE_STRUCTURE, statsUrl: SCHEDULE_STATS_API_URL, onUpdate = () => {}, returnTeam = false }) {
 const SCORE_SHEET_API_URL = 'https://score-sheet.portland.hockey/';
-const teamLogos = window.pageTeamLogos || {};
 const allTeamConfigs = [];
 let scheduleLeaderPlayersByTeam = new Map();
 let scheduleStandingsByTeam = new Map();
@@ -15,48 +14,14 @@ Object.entries(LEAGUE_STRUCTURE).forEach(([leagueKey, league]) => {
       abbreviation: team.abbreviation || team.name,
       statsAliases: team.statsAliases || [],
       leagueKey,
-      imagePath: window.siteAssetUrl(team.imagePath || teamLogos[team.name] || teamLogos.default)
+      imagePath: window.siteAssetUrl(team.imagePath || window.defaultTeamLogo)
     });
   });
 });
 
 
 function getMatchupDetails(title, leagueKey) {
-  if (!title) return { selfLogo: teamLogos.default, oppLogo: teamLogos.default, team1Name: null, team2Name: null };
-
-  const lowerTitle = title.toLowerCase();
-  const teams = leagueKey
-    ? allTeamConfigs.filter(team => team.leagueKey === leagueKey)
-    : allTeamConfigs;
-  const matches = [];
-
-  teams.forEach(team => {
-    const idPattern = team.id
-      .split(/\s+/)
-      .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[\\s_-]+');
-    const match = new RegExp(`(^|[^a-z0-9])(${idPattern})(?=$|[^a-z0-9])`).exec(lowerTitle);
-    const idx = match ? match.index + match[1].length : -1;
-    if (idx !== -1) {
-      matches.push({
-        index: idx,
-        displayName: team.displayName,
-        logo: team.imagePath
-      });
-    }
-  });
-
-  matches.sort((a, b) => a.index - b.index);
-
-  const t1 = matches[0] || { displayName: null, logo: teamLogos.default };
-  const t2 = matches[1] || { displayName: null, logo: teamLogos.default };
-
-  return {
-    selfLogo: t1.logo,
-    oppLogo: t2.logo,
-    team1Name: t1.displayName,
-    team2Name: t2.displayName
-  };
+  return window.puhlTeams.matchup(title, LEAGUE_STRUCTURE, leagueKey, window.defaultTeamLogo);
 }
 
 
@@ -319,7 +284,7 @@ function renderPastGameDetails(result, event, matchup) {
   const teamMarkup = teams.map((team, index) => {
     const configuredTeam = getConfiguredTeam(team.name, event.leagueKey);
     const fallback = fallbackTeams.find(item => item.side === team.side) || fallbackTeams[index];
-    const logo = configuredTeam?.imagePath || fallback?.imagePath || teamLogos.default;
+    const logo = configuredTeam?.imagePath || fallback?.imagePath || window.defaultTeamLogo;
     const shotText = team.shotsOnGoal === null || team.shotsOnGoal === undefined
       ? 'SOG: -'
       : `SOG: ${team.shotsOnGoal}`;
@@ -330,7 +295,7 @@ function renderPastGameDetails(result, event, matchup) {
       Number(team.score) < Number(opponent.score);
     return `<div class="scores-game-team scores-game-final-team">
       <img src="${escapeLeaderHtml(logo)}" alt="">
-      <div><strong${isLoser ? ' class="is-loser"' : ''}>${escapeLeaderHtml(team.name || fallback?.name || 'Team')}</strong><span>${escapeLeaderHtml(shotText)}</span></div>
+      <div><strong${isLoser ? ' class="is-loser"' : ''}>${escapeLeaderHtml(configuredTeam?.displayName || team.name || fallback?.name || 'Team')}</strong><span>${escapeLeaderHtml(shotText)}</span></div>
       <strong class="scores-game-final-score${isLoser ? ' is-loser' : ''}">${escapeLeaderHtml(score)}</strong>
     </div>`;
   }).join('');
@@ -339,10 +304,13 @@ function renderPastGameDetails(result, event, matchup) {
     player.name && Number(player.goals) > 0 && String(player.number || '').toLowerCase() !== 'totals:'
   );
   const scorerRows = teams.map(team => {
-    const players = scorers.filter(player => String(player.team || '').toLowerCase() === String(team.name || '').toLowerCase());
+    const config = getConfiguredTeam(team.name, event.leagueKey);
+    const players = scorers.filter(player => config
+      ? getConfiguredTeam(player.team, event.leagueKey) === config
+      : String(player.team || '').toLowerCase() === String(team.name || '').toLowerCase());
     if (!players.length) return '';
     const names = players.map(player => `${player.number ? `#${player.number} ` : ''}${player.name}${Number(player.goals) > 1 ? ` (${player.goals})` : ''}`).join(', ');
-    return `<div class="scores-game-scorer-team"><strong>${escapeLeaderHtml(team.name)}</strong><span>${escapeLeaderHtml(names || 'No goals recorded')}</span></div>`;
+    return `<div class="scores-game-scorer-team"><strong>${escapeLeaderHtml(config?.displayName || team.name)}</strong><span>${escapeLeaderHtml(names || 'No goals recorded')}</span></div>`;
   }).join('');
 
   return `<div class="scores-game-teams scores-game-final-teams">${teamMarkup}</div>
