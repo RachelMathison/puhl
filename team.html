@@ -99,7 +99,7 @@ permalink: /team/
   const teamStatsApi = {{ site.data.api_config.team_stats_api_url | jsonify }};
   function seasonStatsUrl(endpoint) {
     const url = new URL(endpoint, window.location.href);
-    const ids = Object.values(divisions).flatMap(division => division.teams.map(team => team.statsTeamId));
+    const ids = Object.values(divisions).flatMap(division => division.teams.map(team => team.statsTeamId)).filter(Boolean);
     url.searchParams.set('subseason', subseason);
     url.searchParams.set('team_ids', ids.join(','));
     return url;
@@ -186,6 +186,13 @@ permalink: /team/
     document.getElementById(id).innerHTML = `<h2>${heading}</h2><p class="stats-empty">${escape(text)}</p>`;
   }
 
+  function playerNameMarkup(player, hideGoalieTag = false) {
+    const name = player.name || 'Unknown player';
+    const label = escape(hideGoalieTag ? name.replace(/\s*-\s*\(G\)\s*$/i, '') : name);
+    if (!player.profileUrl) return label;
+    return `<a href="${escape(player.profileUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  }
+
   function renderLeaders(id, heading, players, key, ascending = false) {
     const eligible = players.filter(player => Number(player.gp) > 0 && player[key] !== '' && player[key] != null && Number.isFinite(Number(player[key])));
     if (!eligible.length) return message(id, heading, 'No statistics available yet.');
@@ -195,7 +202,7 @@ permalink: /team/
       <h2>${heading}</h2>
       <div class="team-summary-leader">
         <strong class="team-summary-value">${key === 'gaa' ? best.toFixed(2) : best}</strong>
-        <p class="team-summary-names">${leaders.map(player => escape(key === 'gaa' ? (player.name || 'Unknown player').replace(/\s*-\s*\(G\)\s*$/i, '') : (player.name || 'Unknown player'))).join('<br>')}</p>
+        <p class="team-summary-names">${leaders.map(player => playerNameMarkup(player, key === 'gaa')).join('<br>')}</p>
       </div>
       ${leaders.length > 1 ? '<span class="team-summary-tie">Tied leaders</span>' : ''}`;
   }
@@ -351,7 +358,7 @@ permalink: /team/
     };
     const format = (player, key) => {
       const value = player[key];
-      if (key === 'name') return escape(value || 'Unknown player');
+      if (key === 'name') return playerNameMarkup(player);
       if (value === undefined || value === null || value === '') return '&ndash;';
       if (['gaa', 'avgPts', 'svPct'].includes(key) && Number.isFinite(Number(value))) {
         return Number(value).toFixed(key === 'svPct' ? 3 : 2);
@@ -447,8 +454,14 @@ permalink: /team/
     }
   }
 
-  loadPlayers();
-  loadTeamStats();
+  if (team.statsTeamId) {
+    loadPlayers();
+    loadTeamStats();
+  } else {
+    for (const id of ['team-roster', 'team-stats']) {
+      document.getElementById(id).innerHTML = '<p class="stats-empty" role="status">No statistics are available for this team this season.</p>';
+    }
+  }
   loadTeamSchedule();
 })();
 </script>

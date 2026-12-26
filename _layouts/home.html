@@ -58,6 +58,13 @@ document.addEventListener('DOMContentLoaded', function () {
     })[character]);
   }
 
+  function renderTeamName(team, fallback) {
+    const name = escapeHtml(team?.name || fallback);
+    if (!team?.id) return name;
+    const href = window.siteAssetUrl('/team/') + '?id=' + encodeURIComponent(team.id);
+    return `<a href="${escapeHtml(href)}">${name}</a>`;
+  }
+
   function decodeHtmlEntities(value) {
     const decoder = document.createElement('textarea');
     decoder.innerHTML = String(value ?? '');
@@ -90,7 +97,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const record = standing
           ? `${standing.W || 0}-${standing.L || 0}-${standing.T || 0}`
           : '';
-        return `<div class="home-game-team"><img src="${escapeHtml(team.imagePath)}" alt=""><span class="home-game-team-name">${escapeHtml(team.name)}</span>${record ? `<span class="home-game-record">${escapeHtml(record)}</span>` : ''}</div>`;
+        return `<div class="home-game-team"><img src="${escapeHtml(team.imagePath)}" alt=""><span class="home-game-team-name">${renderTeamName(team)}</span>${record ? `<span class="home-game-record">${escapeHtml(record)}</span>` : ''}</div>`;
       }).join('')
       : `<p class="home-game-fallback">${escapeHtml(decodeHtmlEntities(event.title || 'League game'))}</p>`;
     const date = event.start.toLocaleDateString([], { month: 'short', day: 'numeric' });
@@ -161,11 +168,10 @@ document.addEventListener('DOMContentLoaded', function () {
       tbody.innerHTML = rows.length ? rows.map((row, index) => {
         const label = decodeHtmlEntities(row.Team || 'Unknown');
         const team = window.puhlTeams.find(division.teams, label);
-        const teamName = team?.name || label;
         const logo = team?.imagePath || window.defaultTeamLogo;
         return `<tr>
           <td class="home-standings-rank">${index + 1}</td>
-          <td><div class="home-standings-team"><img src="${escapeHtml(logo)}" alt=""><span>${escapeHtml(teamName)}</span></div></td>
+          <td><div class="home-standings-team"><img src="${escapeHtml(logo)}" alt=""><span>${renderTeamName(team, label)}</span></div></td>
           <td><strong>${escapeHtml(row.PTS || 0)}</strong></td>
         </tr>`;
       }).join('') : '<tr><td colspan="3" class="home-data-message">No standings available.</td></tr>';
