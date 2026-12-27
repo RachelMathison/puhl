@@ -1,5 +1,5 @@
 // Shared calendar loading, team matching, score cards, and scoresheet caching.
-window.createLeagueGames = function ({ divisions: LEAGUE_STRUCTURE, statsUrl: SCHEDULE_STATS_API_URL, onUpdate = () => {}, returnTeam = false }) {
+window.createLeagueGames = function ({ divisions: LEAGUE_STRUCTURE, statsUrl: SCHEDULE_STATS_API_URL, onUpdate = () => {}, returnTeam = false, seasonKey }) {
 const SCORE_SHEET_API_URL = 'https://score-sheet.portland.hockey/';
 const allTeamConfigs = [];
 let scheduleLeaderPlayersByTeam = new Map();
@@ -245,6 +245,7 @@ function getScoreCardKey(event) {
 function gameDetailHref(gameId, returnDate, event, matchup, teamTab = 'scores') {
   const query = new URLSearchParams();
   if (gameId) query.set('id', gameId);
+  if (seasonKey) query.set('season', seasonKey);
   if (returnDate) query.set('returnDate', returnDate);
   if (event?.start) query.set('date', getLocalDateKey(new Date(event.start)));
   if (event?.leagueKey) query.set('league', event.leagueKey);
@@ -451,7 +452,9 @@ async function fetchDivisionEvents(leagueKey) {
   const comp = new ICAL.Component(ICAL.parse(await response.text()));
   return comp.getAllSubcomponents('vevent').map(vevent => {
     const event = new ICAL.Event(vevent);
-    return { title: event.summary, start: event.startDate.toJSDate(), location: event.location || 'TBD', gameId: extractGameIdFromIcs(vevent), leagueKey };
+    const subseason = ['url', 'description'].map(field =>
+      decodeIcsUrl(getIcsValue(vevent, field)).match(/[?&]subseason=(\d+)/i)?.[1]).find(Boolean);
+    return { subseason, title: event.summary, start: event.startDate.toJSDate(), location: event.location || 'TBD', gameId: extractGameIdFromIcs(vevent), leagueKey };
   });
 }
 function renderScoreGroups(events) {

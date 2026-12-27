@@ -102,7 +102,7 @@ let scheduleWeekOffset = 0;
 let selectedScoreDateKey = null;
 let selectedScheduleDateKey = null;
 let scoreDateInitialized = false;
-const { allTeamConfigs, getMatchupDetails, escapeLeaderHtml, gameDetailHref, getLocalDateKey, getScoreCardKey, loadPastGameDetails, loadPastScheduleResults, loadScheduleTeamLeaders, loadScheduleStandings, fetchDivisionEvents, renderScoreGroups } = window.createLeagueGames({ divisions: LEAGUE_STRUCTURE, statsUrl: SCHEDULE_STATS_API_URL, onUpdate: () => { if (masterAllEvents.length) renderListView(); } });
+const { allTeamConfigs, getMatchupDetails, escapeLeaderHtml, gameDetailHref, getLocalDateKey, getScoreCardKey, loadPastGameDetails, loadPastScheduleResults, loadScheduleTeamLeaders, loadScheduleStandings, fetchDivisionEvents, renderScoreGroups } = window.createLeagueGames({ divisions: LEAGUE_STRUCTURE, seasonKey: {{ site.data.season_config.active_season | jsonify }}, statsUrl: SCHEDULE_STATS_API_URL, onUpdate: () => { if (masterAllEvents.length) renderListView(); } });
 
 document.addEventListener('DOMContentLoaded', function() {
   loadSavedFilters();

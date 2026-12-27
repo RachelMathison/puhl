@@ -1,0 +1,444 @@
+---
+layout: default
+title: Player Stats
+permalink: /player/
+---
+<main class="player-profile">
+  <header class="player-banner" hidden>
+    <img alt="">
+    <div>
+      <h1><span></span> <strong></strong></h1>
+      <div class="player-teams"></div>
+    </div>
+  </header>
+  <div class="player-results">
+    <p role="status">Loading player statistics…</p>
+  </div>
+  <section class="player-career" id="player-championships" hidden>
+    <h2>Championships</h2>
+    <div id="championship-cards"></div>
+  </section>
+  <section class="player-career" id="player-history" hidden>
+    <h2>Career Stats</h2>
+    <div class="player-stat-filters">
+      <select id="career-division" aria-label="Career stats division"></select>
+      <select id="career-phase" aria-label="Career stats game type">
+        {% include player-game-types.html %}
+      </select>
+    </div>
+    <div id="career-tables"></div>
+  </section>
+  <section class="player-career player-logs" hidden>
+    <h2>Game Logs</h2>
+    <div class="player-stat-filters">
+      <select id="log-season" aria-label="Season"></select>
+      <select id="log-division" aria-label="Division"></select>
+      <select id="log-phase" aria-label="Game log game type">
+        {% include player-game-types.html %}
+      </select>
+    </div>
+    <p role="status"></p>
+    <div class="player-log-tables"></div>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js"></script>
+<script defer src="{{ '/assets/js/league-games.js' | relative_url }}"></script>
+<script defer src="{{ '/assets/js/player-logs.js' | relative_url }}"></script>
+<script>
+(() => {
+  {% include player-team.js %}
+  const seasons = {% include published-seasons-json.html %};
+  const active = {{ site.data.season_config.active_season | jsonify }};
+  const themes = window.siteThemeMetadata;
+  const clean = name => String(name || '').replace(/\s*-?\s*\(G\)\s*$/i, '').trim().replace(/\s+/g, ' ');
+  const requested = clean(new URLSearchParams(location.search).get('name'));
+  const key = name => clean(name).normalize('NFC').toLowerCase();
+  const banner = document.querySelector('.player-banner');
+  const results = document.querySelector('.player-results');
+  const status = results.querySelector('p');
+
+  const available = value => value != null && value !== '' && Number.isFinite(Number(value));
+  const goalieFields = { GP: 'gp', W: 'w', L: 'l', T: 't', SV: 'sv', SO: 'so', GAA: 'gaa', 'SV%': 'svPct' };
+  const goalieLabels = {
+    GP: 'Games played', W: 'Wins', L: 'Losses', T: 'Ties', SV: 'Saves', SO: 'Shutouts',
+    GAA: 'Goals against average', 'SV%': 'Save percentage', SOL: 'Shootout losses',
+    TOI: 'Time on ice', SA: 'Shots against', GA: 'Goals against',
+    G: 'Goals', A: 'Assists', PIM: 'Penalty minutes'
+  };
+
+  function goalieTotals(rows) {
+    const totals = {};
+    for (const field of ['gp', 'w', 'l', 't', 'sol', 'sog', 'ga', 'sv', 'so', 'g', 'a', 'pim', 'seconds']) {
+      totals[field] = rows.every(row => available(row[field]))
+        ? rows.reduce((sum, row) => sum + Number(row[field]), 0) : null;
+    }
+    // Pool the underlying counts so short appearances don't carry a full game's weight.
+    totals.gaa = totals.seconds > 0 && totals.ga != null
+      ? Number((3600 * totals.ga / totals.seconds).toFixed(2)) : null;
+    totals.svPct = totals.sog > 0 && totals.sv != null
+      ? Number((totals.sv / totals.sog).toFixed(3)) : null;
+    return totals;
+  }
+
+  function goalieRecord(row) {
+    const [minutes, seconds = 0] = String(row.min).split(':');
+    const duration = available(minutes) && available(seconds) ? Number(minutes) * 60 + Number(seconds) : null;
+    const stats = goalieTotals([{ ...row, seconds: duration }]);
+    if (duration == null && row.gp > 0 && available(row.gaa)) stats.gaa = Number(row.gaa);
+    if (stats.sog == null && row.gp > 0 && available(row.svPct)) stats.svPct = Number(row.svPct);
+    return { ...row, ...stats, g: stats.g ?? 0, a: stats.a ?? 0, pim: stats.pim ?? 0 };
+  }
+
+  function formatStat(field, value) {
+    if (!available(value)) return '—';
+    if (field === 'gaa' || field === 'pointsPerGame') return value.toFixed(2);
+    if (field === 'svPct') return value.toFixed(3).replace(/^0/, '');
+    if (field === 'seconds') return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0');
+    return value;
+  }
+
+  function topTen(player, peers, field, label, scope) {
+    const value = Number(player[field]);
+    const lowerWins = field === 'gaa';
+    if (!label || !available(player[field]) || (lowerWins ? value < 0 : value <= 0)) return;
+    const eligible = peers.filter(other => available(other[field]));
+    const place = 1 + eligible.filter(other => lowerWins ? Number(other[field]) < value : Number(other[field]) > value).length;
+    if (place > 10) return;
+    const tied = eligible.some(other => other !== player && Number(other[field]) === value);
+    const suffix = ['st', 'nd', 'rd'][place - 1] || 'th';
+    return { scope, text: `${tied ? 'T' : ''}${place}${suffix} ${label}` };
+  }
+
+  function rankings(player, roster, group) {
+    if (!player.teamKey) return {};
+    const division = roster.filter(other => other.divisionKey === player.divisionKey);
+    const team = division.filter(other => other.teamKey === player.teamKey);
+    const label = { comp: 'Comp', rec: 'Rec', novice: 'Novice' }[player.divisionKey];
+    const fields = group === 'skaters' ? { G: 'g', A: 'a', P: 'pts' } : { W: 'w', SV: 'sv', SO: 'so', GAA: 'gaa', 'SV%': 'svPct' };
+    const badges = {};
+    for (const [stat, field] of Object.entries(fields)) {
+      badges[stat] = topTen(player, division, field, label, 'division') ||
+        topTen(player, team, field, player.teamAbbreviation, 'team');
+    }
+    return badges;
+  }
+
+  function totalsFor(lines, group) {
+    if (group === 'goalies') return lines.length === 1 ? lines[0] : goalieTotals(lines);
+    const totals = {};
+    for (const field of ['gp', 'g', 'a', 'pts', 'pim', 'ppg', 'ppa', 'sh', 'gw']) {
+      totals[field] = lines.every(row => available(row[field]))
+        ? lines.reduce((sum, row) => sum + Number(row[field]), 0) : null;
+    }
+    totals.ppp = totals.ppg != null && totals.ppa != null ? totals.ppg + totals.ppa : null;
+    totals.pointsPerGame = totals.gp > 0 && totals.pts != null ? totals.pts / totals.gp : null;
+    return totals;
+  }
+
+  async function loadPhase(id, phase = 'regular') {
+    const { divisions, playoffSubseason, subseason } = seasons[id];
+    // League structure lists divisions from highest to lowest.
+    const teams = Object.values(divisions).flatMap(d => d.teams).filter(t => t.statsTeamId);
+    const url = new URL({{ site.data.api_config.stats_api_url | jsonify }});
+    url.searchParams.set('subseason', phase === 'playoffs' ? playoffSubseason : subseason);
+    url.searchParams.set('team_ids', teams.map(t => t.statsTeamId).join(','));
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Statistics unavailable');
+    const data = await response.json();
+    const partial = Boolean(data.errors?.length);
+    data.goalies = data.goalies.map(goalieRecord);
+    const matches = ['skaters', 'goalies'].flatMap(group => data[group].map(row => ({
+      ...matchPlayerTeam(row, divisions), group, id, phase
+    })));
+    // A goalie's scoring line is not an additional game played.
+    const identity = row => JSON.stringify([key(row.name), row.teamKey || row.teamName || row.team]);
+    const goalies = new Map(matches.filter(row => row.group === 'goalies' && row.teamKey)
+      .map(row => [identity(row), row]));
+    const rows = matches.filter(row => {
+      if (row.group !== 'skaters' || !row.teamKey) return true;
+      const goalie = goalies.get(identity(row));
+      if (!goalie) return true;
+      for (const field of ['g', 'a', 'pim', 'pts']) goalie[field] = row[field];
+      return false;
+    });
+    return { rows, partial };
+  }
+
+  async function loadSeason(id) {
+    const phases = [loadPhase(id)];
+    if (seasons[id].playoffSubseason) phases.push(loadPhase(id, 'playoffs'));
+    const responses = await Promise.allSettled(phases);
+    const partial = responses.some(r => r.status === 'rejected' || r.value.partial);
+    const lines = responses.flatMap(r => r.value?.rows || []);
+    // Keep phase-specific appearances for Game Logs. Rank the same combined
+    // records that feed both the summary cards and the career tables.
+    const byPlayer = new Map();
+    for (const row of lines) {
+      const identity = JSON.stringify([key(row.name), row.group, row.teamKey || row.teamName || row.team]);
+      if (!byPlayer.has(identity)) byPlayer.set(identity, []);
+      byPlayer.get(identity).push(row);
+    }
+    const roster = Array.from(byPlayer.values(), entries => {
+      const first = entries[0];
+      return { ...first, ...totalsFor(entries, first.group) };
+    });
+    const rows = roster.filter(row => key(row.name) === key(requested));
+    for (const row of rows) {
+      if (!partial) row.badges = rankings(row, roster.filter(peer => peer.group === row.group), row.group);
+    }
+    const order = Object.keys(seasons[id].divisions);
+    const rank = row => row.divisionKey ? order.indexOf(row.divisionKey) : Infinity;
+    rows.sort((a, b) => rank(a) - rank(b));
+    return { rows, partial, logs: lines.filter(row => key(row.name) === key(requested)) };
+  }
+
+  function showHeader(rows) {
+    // Rows are division-ordered, so equal point totals favor the higher division.
+    const bannerTeam = rows.reduce((best, row) =>
+      (Number(row.pts) || 0) > (Number(best.pts) || 0) ? row : best);
+    const name = clean(rows[0].name);
+    document.title = name + ' · ' + document.title;
+    const parts = name.split(' ');
+    banner.querySelector('strong').textContent = parts.pop();
+    banner.querySelector('span').textContent = parts.join(' ');
+    const logo = banner.querySelector('img');
+    logo.src = window.siteAssetUrl(bannerTeam.imagePath || window.defaultTeamLogo);
+    const theme = themes.find(t => t.statsTeamKey && t.statsTeamKey === bannerTeam.teamKey);
+    if (theme) banner.dataset.siteTheme = theme.id;
+    const list = banner.querySelector('.player-teams');
+    const seen = new Set();
+    for (const row of rows) {
+      const team = row.shortName || row.teamName || row.team;
+      if (!team || seen.has(team)) continue;
+      if (seen.size) list.append(' / ');
+      seen.add(team);
+      const item = document.createElement(row.teamKey ? 'a' : 'span');
+      if (row.teamKey) item.href = "{{ '/team/' | relative_url }}?" + new URLSearchParams({ team: row.teamId, season: row.id });
+      item.textContent = [String(row.number ?? '').replace(/^#?(.+)$/, '#$1'), team].filter(Boolean).join(' ');
+      list.append(item);
+    }
+    banner.hidden = false;
+  }
+
+  function championship(row) {
+    const champion = seasons[row.id].champions?.[row.divisionKey];
+    return row.id !== active && champion?.team === row.teamId ? champion : null;
+  }
+
+  function showChampionships(rows) {
+    const cards = document.getElementById('championship-cards');
+    const seen = new Set();
+    for (const row of rows) {
+      const champion = championship(row);
+      if (!champion || seen.has(champion.game)) continue;
+      seen.add(champion.game);
+      const card = document.createElement('a');
+      card.href = window.siteAssetUrl('/game/') + '?' + new URLSearchParams({ id: champion.game, season: row.id });
+      card.title = 'View championship game';
+      const icon = document.createElement('span');
+      icon.className = 'material-symbols-rounded';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = 'trophy';
+      const label = document.createElement('span');
+      label.textContent = seasons[row.id].name;
+      const team = document.createElement('strong');
+      team.textContent = row.teamName;
+      label.append(team);
+      const logo = document.createElement('img');
+      logo.src = window.siteAssetUrl(row.imagePath || window.defaultTeamLogo);
+      logo.alt = '';
+      logo.width = logo.height = 48;
+      card.append(icon, label, logo);
+      cards.append(card);
+    }
+    document.getElementById('player-championships').hidden = !seen.size;
+  }
+
+  function summary(label, rows, group, badges = {}) {
+    const goalie = group === 'goalies';
+    const totals = totalsFor(rows, group);
+    const fields = goalie ? goalieFields : { GP: 'gp', G: 'g', A: 'a', P: 'pts', PIM: 'pim', 'PTS/G': 'pointsPerGame' };
+    const card = document.createElement('section');
+    if (goalie) card.className = 'goalie-summary';
+    const heading = document.createElement('h3');
+    heading.textContent = label;
+    card.append(heading);
+    for (const [stat, field] of Object.entries(fields)) {
+      const cell = document.createElement('div');
+      if (goalie) cell.title = goalieLabels[stat];
+      cell.append(stat);
+      const number = document.createElement('strong');
+      number.textContent = formatStat(field, totals[field]);
+      cell.append(number);
+      if (badges[stat]) {
+        const badge = document.createElement('span');
+        badge.className = 'player-rank player-rank-' + badges[stat].scope;
+        badge.textContent = badges[stat].text;
+        cell.append(badge);
+      }
+      card.append(cell);
+    }
+    results.append(card);
+  }
+
+  function sortable(headers, body, entries, ascending = true) {
+    let sorted = 0;
+
+    headers[0].setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+    Array.from(headers).forEach((header, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = header.textContent;
+      button.addEventListener('click', () => {
+        headers[sorted].removeAttribute('aria-sort');
+        ascending = sorted === index ? !ascending : index < 3;
+        sorted = index;
+        header.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+        entries.sort((left, right) => {
+          const a = left.values[index];
+          const b = right.values[index];
+          if (a === b) return 0;
+          if (a === '—') return 1;
+          if (b === '—') return -1;
+          const comparison = typeof a === 'number' ? a - b : a.localeCompare(b);
+          return ascending ? comparison : -comparison;
+        });
+        body.replaceChildren(...entries.map(entry => entry.tr));
+      });
+      header.replaceChildren(button);
+    });
+  }
+
+  function careerTable(records, group) {
+    const columns = group === 'skaters'
+      ? { GP: 'gp', G: 'g', A: 'a', P: 'pts', 'PTS/G': 'pointsPerGame', PIM: 'pim', PPG: 'ppg', PPP: 'ppp', SHG: 'sh', GWG: 'gw' }
+      : { GP: 'gp', W: 'w', L: 'l', T: 't', SOL: 'sol', SA: 'sog', SV: 'sv', GA: 'ga',
+          GAA: 'gaa', 'SV%': 'svPct', SO: 'so', G: 'g', A: 'a', PIM: 'pim', TOI: 'seconds' };
+    const stats = Object.entries(columns);
+    const wrapper = document.createElement('div');
+    wrapper.className = 'career-table';
+    wrapper.tabIndex = 0;
+    const table = document.createElement('table');
+    const title = group === 'skaters' ? 'Skating' : 'Goaltending';
+    table.setAttribute('aria-label', title + ' career stats');
+
+    function addRow(parent, values, header = false) {
+      const tr = document.createElement('tr');
+      for (const value of values) {
+        const cell = document.createElement(header ? 'th' : 'td');
+        if (header) cell.scope = 'col';
+        if (header && group === 'goalies' && goalieLabels[value]) cell.title = goalieLabels[value];
+        cell.textContent = value;
+        tr.append(cell);
+      }
+      parent.append(tr);
+      return tr;
+    }
+
+    const head = document.createElement('thead');
+    const body = document.createElement('tbody');
+    const foot = document.createElement('tfoot');
+    const headers = addRow(head, ['Season', 'Team', 'Division', ...stats.map(([label]) => label)], true).cells;
+    const seasonOrder = [...new Set(records.map(row => row.id))];
+    const entries = records.map(row => {
+      const line = totalsFor([row], group);
+      const values = [
+        seasons[row.id].name, row.teamName || row.team || '—', row.division || '—',
+        ...stats.map(([, field]) => available(line[field]) ? Number(line[field]) : '—')
+      ];
+      const tr = addRow(body, values.map((value, i) => i < 3 ? value : formatStat(stats[i - 3][1], value)));
+      const champion = championship(row);
+      if (champion) {
+        const trophy = document.createElement('a');
+        trophy.className = 'career-trophy material-symbols-rounded';
+        trophy.href = window.siteAssetUrl('/game/') + '?' + new URLSearchParams({ id: champion.game, season: row.id });
+        trophy.title = `${seasons[row.id].name} ${row.division} Division Champions — View championship game`;
+        trophy.setAttribute('aria-label', trophy.title);
+        trophy.textContent = 'trophy';
+        tr.cells[1].append(trophy);
+      }
+      // Use the chronological order supplied by the page, not the season labels.
+      values[0] = seasonOrder.indexOf(row.id);
+      return { tr, values };
+    });
+
+    sortable(headers, body, entries);
+    const combined = totalsFor(records, group);
+    const totals = stats.map(([, field]) => formatStat(field, combined[field]));
+    addRow(foot, ['Career Totals', ...totals]).firstElementChild.colSpan = 3;
+    table.append(head, body, foot);
+    wrapper.append(table);
+    return wrapper;
+  }
+
+  async function render() {
+    if (!requested) {
+      status.textContent = 'Select a player on the Stats page to view their profile.';
+      return;
+    }
+    const ids = [active, ...Object.keys(seasons).filter(id => id !== active)];
+    const responses = await Promise.allSettled(ids.map(loadSeason));
+    const logRows = responses.flatMap(r => r.value?.logs || []);
+    const partial = responses.some(r => r.status === 'rejected' || r.value.partial);
+    const rows = responses.flatMap(r => r.value?.rows || []);
+    if (!rows.length) {
+      status.textContent = partial ? 'Unable to load all player statistics. Please try again later.' : 'No statistics found for ' + requested + '.';
+      return;
+    }
+    showHeader(rows.filter(row => row.id === rows[0].id));
+    status.textContent = partial ? 'Some teams could not be loaded. Totals may be incomplete.' : '';
+    status.hidden = !partial;
+    const groups = new Set(rows.map(row => row.group));
+    for (const group of groups) {
+      const career = rows.filter(row => row.group === group);
+      if (groups.size > 1) {
+        const heading = document.createElement('h2');
+        heading.textContent = group === 'skaters' ? 'Skating' : 'Goaltending';
+        results.append(heading);
+      }
+      const current = career.filter(row => row.id === active);
+      if (current.length) summary(seasons[active].name + ' Season', current, group, current.length === 1 ? current[0].badges : {});
+      for (const row of career) {
+        summary([seasons[row.id].name, row.teamName || row.team].filter(Boolean).join(' · '), [row], group, row.badges);
+      }
+      summary('Career', career, group);
+    }
+
+    showChampionships(rows);
+    const history = document.getElementById('career-tables');
+    const division = document.getElementById('career-division');
+    const phase = document.getElementById('career-phase');
+    const divisions = new Map(rows.filter(row => row.divisionKey).map(row => [row.divisionKey, row.division]));
+    division.replaceChildren(new Option('All divisions', ''),
+      ...Array.from(divisions, ([id, name]) => new Option(name, id)));
+    const oldestFirst = [...ids].reverse();
+    function renderCareer() {
+      const source = phase.value ? logRows.filter(row => row.phase === phase.value) : rows;
+      const selected = source.filter(row => !division.value || row.divisionKey === division.value);
+      const roles = new Set(selected.map(row => row.group));
+      history.replaceChildren();
+      if (!selected.length) history.textContent = 'No career stats for this selection.';
+      for (const group of roles) {
+        if (roles.size > 1) {
+          const heading = document.createElement('h3');
+          heading.textContent = group === 'skaters' ? 'Skating' : 'Goaltending';
+          history.append(heading);
+        }
+        const records = selected.filter(row => row.group === group)
+          .sort((a, b) => oldestFirst.indexOf(a.id) - oldestFirst.indexOf(b.id));
+        history.append(careerTable(records, group));
+      }
+    }
+    division.addEventListener('change', renderCareer);
+    phase.addEventListener('change', renderCareer);
+    renderCareer();
+    document.getElementById('player-history').hidden = false;
+    const archives = {{ site.data.game_log_schedules | jsonify }};
+    const logs = () => window.showPlayerLogs({ rows: logRows, seasons, archives, key, requested, sortable });
+    if (document.readyState === 'loading' || !window.showPlayerLogs) {
+      document.addEventListener('DOMContentLoaded', logs, { once: true });
+    } else logs();
+  }
+  render();
+})();
+</script>

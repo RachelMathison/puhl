@@ -4,6 +4,10 @@ title: Team
 permalink: /team/
 ---
 
+<a id="team-championship" class="team-championship" hidden>
+  <span class="material-symbols-rounded" aria-hidden="true">trophy</span>
+  <span id="team-championship-title"></span>
+</a>
 <div class="team-page-heading">
   <img id="team-heading-logo" class="team-heading-logo" alt="" width="56" height="56" hidden>
   <h1 id="team-title">Team</h1>
@@ -126,6 +130,16 @@ permalink: /team/
     return;
   }
 
+  const divisionKey = Object.keys(divisions).find(key => divisions[key] === team.division);
+  const champion = window.teamSeason.champions?.[divisionKey];
+  if (seasonKey !== {{ site.data.season_config.active_season | jsonify }} && champion?.team === team.id) {
+    const banner = document.getElementById('team-championship');
+    document.getElementById('team-championship-title').textContent = `${window.teamSeason.name} Division Champions`;
+    banner.href = window.siteAssetUrl('/game/') + '?' + new URLSearchParams({ id: champion.game, season: seasonKey });
+    banner.title = 'View championship game';
+    banner.hidden = false;
+  }
+
   document.getElementById('team-title').textContent = team.name;
   const headingLogo = document.getElementById('team-heading-logo');
   headingLogo.src = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
@@ -189,8 +203,8 @@ permalink: /team/
   function playerNameMarkup(player, hideGoalieTag = false) {
     const name = player.name || 'Unknown player';
     const label = escape(hideGoalieTag ? name.replace(/\s*-\s*\(G\)\s*$/i, '') : name);
-    if (!player.profileUrl) return label;
-    return `<a href="${escape(player.profileUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    if (!player.name) return label;
+    return `<a href="{{ '/player/' | relative_url }}?name=${encodeURIComponent(player.name)}">${label}</a>`;
   }
 
   function renderLeaders(id, heading, players, key, ascending = false) {
@@ -417,11 +431,11 @@ permalink: /team/
   let teamEvents = [];
   const scheduleStatus = document.getElementById('team-schedule-status');
   const scheduleContainer = document.getElementById('team-games');
-  const divisionKey = Object.keys(divisions).find(key => divisions[key] === team.division);
   const games = window.createLeagueGames({
     divisions: { [divisionKey]: team.division },
     statsUrl: seasonStatsUrl(statsApi).href,
     returnTeam: true,
+    seasonKey,
     onUpdate: renderTeamSchedule
   });
   const calendar = window.createTeamCalendar({ games, team });

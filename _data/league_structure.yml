@@ -62,6 +62,7 @@ novice:
   name: "Novice"
   teams:
     - name: "Chinstrap Penguins"
+      shortName: "Penguins"
       id: "penguins"
       abbreviation: "PENS"
       statsAliases:

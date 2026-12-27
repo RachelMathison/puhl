@@ -35,6 +35,12 @@ seasons:
   fall_2026:
     name: "Fall 2026"
     subseason: "964738"
+    playoff_subseason: "966525"
+    # Confirmed winners and final game IDs, keyed by division.
+    champions:
+      comp: { team: "shags", game: "46097383" }
+      rec: { team: "coqs", game: "46097391" }
+      novice: { team: "penguins", game: "46105313" }
     # Extra games included in reported team GP totals.
     team_stats_gp_adjustments:
       novice: 6

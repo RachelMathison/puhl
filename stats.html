@@ -229,56 +229,8 @@ permalink: /stats/
     return window.defaultTeamLogo;
   }
 
-  function normalizeTeamIdentifier(value) {
-    return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  }
-
-  function getPlayerTeamIdentifiers(player) {
-    const values = [
-      player.teamName, player.team_name, player.team, player.Team,
-      player.teamId, player.team_id, player.franchise, player.franchiseName,
-      player.teamAbbreviation
-    ];
-    const identifiers = [];
-
-    values.forEach(value => {
-      if (value && typeof value === 'object') {
-        identifiers.push(value.name, value.fullName, value.teamName, value.id, value.abbreviation, value.code);
-      } else {
-        identifiers.push(value);
-      }
-    });
-
-    return [...new Set(identifiers.map(normalizeTeamIdentifier).filter(Boolean))];
-  }
-
-  function addTeamMetadata(player) {
-    const teamValues = getPlayerTeamIdentifiers(player);
-    if (!teamValues.length) return player;
-
-    for (const [divisionKey, division] of Object.entries(DIVISIONS)) {
-      const team = (division.teams || []).find(candidate => {
-        const name = normalizeTeamIdentifier(candidate.name);
-        const id = normalizeTeamIdentifier(candidate.id);
-        const aliases = (candidate.statsAliases || []).map(normalizeTeamIdentifier);
-        return teamValues.some(value => value === name || value === id || aliases.includes(value) ||
-          (value.length >= 5 && (value.includes(id) || name.includes(value))));
-      });
-      if (team) {
-        return {
-          ...player,
-          teamName: team.name,
-          teamId: team.id,
-          teamKey: `${divisionKey}:${team.id}`,
-          divisionKey,
-          division: division.name,
-          imagePath: team.imagePath || window.defaultTeamLogo
-        };
-      }
-    }
-
-    return player;
-  }
+  {% include player-team.js %}
+  const addTeamMetadata = player => matchPlayerTeam(player, DIVISIONS);
 
   function addTeamStatsMetadata(teamStatsRow) {
     const teamName = String(teamStatsRow.name || '').trim();
@@ -325,8 +277,8 @@ permalink: /stats/
 
   function playerNameMarkup(player) {
     const name = escapeHtml(player.name || 'Unknown player');
-    if (!player.profileUrl) return name;
-    return `<a href="${escapeHtml(player.profileUrl)}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+    if (!player.name) return name;
+    return `<a href="{{ '/player/' | relative_url }}?name=${encodeURIComponent(player.name)}">${name}</a>`;
   }
 
   function formatMetric(value, metricKey) {

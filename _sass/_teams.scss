@@ -302,3 +302,23 @@
     font-size: 0.9rem;
   }
 }
+
+.team-championship:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0 16px;
+  padding: 13px 18px;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #16191d, #303238, #16191d);
+  border-block: 2px solid #d4a844;
+  color: #ffdf88;
+  font: 600 clamp(18px, 3vw, 24px)/1.25 Oswald, sans-serif;
+  letter-spacing: .025em;
+  text-align: center;
+  text-transform: uppercase;
+
+  .material-symbols-rounded { font-size: 30px; }
+  &:hover #team-championship-title { text-decoration: underline; }
+}
