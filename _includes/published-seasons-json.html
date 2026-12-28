@@ -1,0 +1,14 @@
+{
+    {% for entry in site.data.season_config.seasons %}
+      {% if entry[1].draft %}{% continue %}{% endif %}
+      {% assign season_data = entry[1] %}
+      {{ entry[0] | jsonify }}: {
+        name: {{ season_data.name | jsonify }},
+        champions: {{ season_data.champions | jsonify }},
+        gpAdjustments: {{ season_data.team_stats_gp_adjustments | jsonify }},
+        subseason: {{ season_data.subseason | jsonify }},
+        playoffSubseason: {{ season_data.playoff_subseason | jsonify }},
+        divisions: {% include league-structure-json.html season=season_data %}
+      },
+    {% endfor %}
+  }

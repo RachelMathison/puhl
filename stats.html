@@ -7,6 +7,13 @@ permalink: /stats/
 <h1>Statistics</h1>
 
 <div class="stats-filters" id="stats-filter-controls">
+  <label for="stats-season">Season</label>
+  <select id="stats-season" name="season">
+    {% for season in site.data.season_config.seasons %}
+    {% if season[1].draft %}{% continue %}{% endif %}
+    <option value="{{ season[0] | escape }}"{% if season[0] == site.data.season_config.active_season %} selected{% endif %}>{{ season[1].name | escape }}</option>
+    {% endfor %}
+  </select>
   <label for="stats-division">Division</label>
   <select id="stats-division" name="division">
     <option value="">All divisions</option>
@@ -132,16 +139,36 @@ permalink: /stats/
 </div>
 
 <script>
-  {% capture stats_api_url_with_teams %}{% include stats-api-url.html url=site.data.api_config.stats_api_url %}{% endcapture %}
+  const seasonSelect = document.getElementById('stats-season');
+  const statsParams = new URLSearchParams(window.location.search);
+  const seasons = {% include published-seasons-json.html %};
+  const seasonKey = Object.hasOwn(seasons, statsParams.get('season'))
+    ? statsParams.get('season') : {{ site.data.season_config.active_season | jsonify }};
+  seasonSelect.value = seasonKey;
+  const { divisions: DIVISIONS, subseason } = seasons[seasonKey];
+  const statsTeamIds = [];
+  for (const division of Object.values(DIVISIONS)) {
+    division.teams = division.teams.filter(team => team.statsTeamId);
+    statsTeamIds.push(...division.teams.map(team => team.statsTeamId));
+  }
 
-  const STATS_API_URL = {{ stats_api_url_with_teams | strip | jsonify }};
-  {% capture team_stats_api_url_with_teams %}{% include stats-api-url.html url=site.data.api_config.team_stats_api_url %}{% endcapture %}
+  function statsUrl(endpoint) {
+    if (!endpoint) return '';
+    const url = new URL(endpoint, window.location.href);
+    url.searchParams.set('subseason', subseason);
+    url.searchParams.set('team_ids', statsTeamIds.join(','));
+    return url.href;
+  }
 
-  const TEAM_STATS_API_URL = {{ team_stats_api_url_with_teams | strip | jsonify }};
-  const TEAM_STATS_SUBSEASON = {{ site.data.season_config.seasons[site.data.season_config.active_season].subseason | jsonify }};
-  const DIVISIONS = {% include league-structure-json.html %};
-  const TEAM_LOGOS = {{ site.data.team_logos | jsonify }};
-  const DEFAULT_LOGO_PATH = window.siteAssetUrl({{ site.data.team_config.default_logo_path | default: '/assets/images/teams/default.png' | jsonify }});
+  const STATS_API_URL = statsUrl({{ site.data.api_config.stats_api_url | jsonify }});
+  const TEAM_STATS_API_URL = statsUrl({{ site.data.api_config.team_stats_api_url | jsonify }});
+  seasonSelect.addEventListener('change', () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('season', seasonSelect.value);
+    url.searchParams.set('view', document.querySelector('[data-stats-view].active').dataset.statsView);
+    window.location.assign(url.href);
+  });
+
   const skaterMetrics = {
     pts: { label: 'Points', key: 'pts', ascending: false },
     avgPts: { label: 'Points Per Game', key: 'avgPts', ascending: false },
@@ -192,68 +219,18 @@ permalink: /stats/
 
     for (const division of Object.values(DIVISIONS)) {
       for (const team of division.teams || []) {
-        const identifiers = [team.id, team.name].map(value => value.toLowerCase());
+        const identifiers = [team.id, team.name, ...(team.statsAliases || [])].map(value => value.toLowerCase());
         if (values.some(value => identifiers.some(identifier => value.includes(identifier) || identifier.includes(value)))) {
-          return window.siteAssetUrl(team.imagePath || DEFAULT_LOGO_PATH);
+          return window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
         }
       }
     }
 
-    const logoKey = Object.keys(TEAM_LOGOS).sort((a, b) => b.length - a.length)
-      .find(key => key !== 'default' && values.some(value => value.includes(key.toLowerCase())));
-    return window.siteAssetUrl(logoKey ? TEAM_LOGOS[logoKey] : (TEAM_LOGOS.default || DEFAULT_LOGO_PATH));
+    return window.defaultTeamLogo;
   }
 
-  function normalizeTeamIdentifier(value) {
-    return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  }
-
-  function getPlayerTeamIdentifiers(player) {
-    const values = [
-      player.teamName, player.team_name, player.team, player.Team,
-      player.teamId, player.team_id, player.franchise, player.franchiseName,
-      player.teamAbbreviation
-    ];
-    const identifiers = [];
-
-    values.forEach(value => {
-      if (value && typeof value === 'object') {
-        identifiers.push(value.name, value.fullName, value.teamName, value.id, value.abbreviation, value.code);
-      } else {
-        identifiers.push(value);
-      }
-    });
-
-    return [...new Set(identifiers.map(normalizeTeamIdentifier).filter(Boolean))];
-  }
-
-  function addTeamMetadata(player) {
-    const teamValues = getPlayerTeamIdentifiers(player);
-    if (!teamValues.length) return player;
-
-    for (const [divisionKey, division] of Object.entries(DIVISIONS)) {
-      const team = (division.teams || []).find(candidate => {
-        const name = normalizeTeamIdentifier(candidate.name);
-        const id = normalizeTeamIdentifier(candidate.id);
-        const aliases = (candidate.statsAliases || []).map(normalizeTeamIdentifier);
-        return teamValues.some(value => value === name || value === id || aliases.includes(value) ||
-          (value.length >= 5 && (value.includes(id) || name.includes(value))));
-      });
-      if (team) {
-        return {
-          ...player,
-          teamName: team.name,
-          teamId: team.id,
-          teamKey: `${divisionKey}:${team.id}`,
-          divisionKey,
-          division: division.name,
-          imagePath: team.imagePath || DEFAULT_LOGO_PATH
-        };
-      }
-    }
-
-    return player;
-  }
+  {% include player-team.js %}
+  const addTeamMetadata = player => matchPlayerTeam(player, DIVISIONS);
 
   function addTeamStatsMetadata(teamStatsRow) {
     const teamName = String(teamStatsRow.name || '').trim();
@@ -294,14 +271,14 @@ permalink: /stats/
       teamKey: `${match.divisionKey}:${match.team.id}`,
       divisionKey: match.divisionKey,
       division: match.division.name,
-      imagePath: match.team.imagePath || DEFAULT_LOGO_PATH
+      imagePath: match.team.imagePath || window.defaultTeamLogo
     };
   }
 
   function playerNameMarkup(player) {
     const name = escapeHtml(player.name || 'Unknown player');
-    if (!player.profileUrl) return name;
-    return `<a href="${escapeHtml(player.profileUrl)}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+    if (!player.name) return name;
+    return `<a href="{{ '/player/' | relative_url }}?name=${encodeURIComponent(player.name)}">${name}</a>`;
   }
 
   function formatMetric(value, metricKey) {
@@ -594,9 +571,7 @@ permalink: /stats/
     }
 
     try {
-      const url = new URL(TEAM_STATS_API_URL, window.location.href);
-      url.searchParams.set('subseason', TEAM_STATS_SUBSEASON);
-      const response = await fetch(url);
+      const response = await fetch(TEAM_STATS_API_URL);
       if (!response.ok) throw new Error(`Team stats request failed: ${response.status}`);
       const data = await response.json();
       allTeamStats = (data.teams || []).map(addTeamStatsMetadata);
@@ -677,6 +652,8 @@ permalink: /stats/
     });
   });
 
+  const initialView = statsParams.get('view');
+  if (['skaters', 'goalies', 'teams'].includes(initialView)) showStatsView(initialView);
   restoreStatsFilters();
   loadAllTeamStats();
   loadLeagueTeamStats();

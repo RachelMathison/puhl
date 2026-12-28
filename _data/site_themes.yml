@@ -52,3 +52,7 @@
   label: Imperial Shags
   subtitle: Competitive Division · Imperial Shags
   statsTeamKey: "comp:shags"
+- id: scissor
+  label: Scissor Tailed
+  subtitle: Competitive Division · Scissor Tailed Flycatchers
+  statsTeamKey: "comp:scissor"

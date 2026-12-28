@@ -59,7 +59,6 @@ permalink: /calendar/
 const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
 const calendarsConfig = {{ site.data.training_calendar | jsonify }};
 const EXTRA_ICE_URL = {{ site.data.api_config.extra_ice_url | jsonify }};
-const teamLogos = window.pageTeamLogos || {};
 const GAME_STORAGE_KEY = 'puhl_show_games';
 const STORAGE_KEY_LEAGUES = 'puhl_selected_leagues';
 const STORAGE_KEY_TEAMS = 'puhl_selected_teams';
@@ -72,7 +71,6 @@ calendarsConfig.forEach(calendar => {
 
 const activeLeagues = new Set();
 const activeTeams = new Set();
-const allTeamConfigs = [];
 const sessionFilters = { publicSkate: true, stickAndPuck: true, clinics: true };
 const sessionFilterControls = [
   // { id: 'public-skate-toggle', key: 'publicSkate', storageKey: 'puhl_show_public_skate' },
@@ -85,15 +83,9 @@ let calendarInstance = null;
 let masterGameEvents = [];
 let masterExtraIceEvents = [];
 
-Object.entries(LEAGUE_STRUCTURE).forEach(([leagueKey, league]) => {
+Object.values(LEAGUE_STRUCTURE).forEach(league => {
   league.teams.forEach(team => {
-    team.imagePath = window.siteAssetUrl(team.imagePath || teamLogos[team.name] || teamLogos.default);
-    allTeamConfigs.push({
-      displayName: team.name,
-      id: String(team.id).toLowerCase(),
-      leagueKey,
-      imagePath: team.imagePath
-    });
+    team.imagePath = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
   });
 });
 
@@ -104,7 +96,7 @@ function loadSavedTeamFilters() {
     if (savedLeagues !== null) JSON.parse(savedLeagues).forEach(key => activeLeagues.add(key));
     else Object.keys(LEAGUE_STRUCTURE).forEach(key => activeLeagues.add(key));
 
-    if (savedTeams !== null) JSON.parse(savedTeams).forEach(name => activeTeams.add(name));
+    if (savedTeams !== null) window.puhlTeams.restore(LEAGUE_STRUCTURE, savedTeams, activeTeams);
     else Object.values(LEAGUE_STRUCTURE).forEach(league => league.teams.forEach(team => activeTeams.add(team.name)));
 
     const count = Object.values(LEAGUE_STRUCTURE).reduce((total, league) => total + league.teams.length, 0);
@@ -123,26 +115,12 @@ function loadSavedTeamFilters() {
 function saveTeamFilters() {
   try {
     localStorage.setItem(STORAGE_KEY_LEAGUES, JSON.stringify(Array.from(activeLeagues)));
-    localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(Array.from(activeTeams)));
+    localStorage.setItem(STORAGE_KEY_TEAMS, window.puhlTeams.serialize(LEAGUE_STRUCTURE, activeTeams));
   } catch (error) {}
 }
 
 function getMatchupDetails(title, leagueKey) {
-  const fallback = { selfLogo: teamLogos.default, oppLogo: teamLogos.default, team1Name: null, team2Name: null };
-  if (!title) return fallback;
-  const teams = allTeamConfigs.filter(team => team.leagueKey === leagueKey);
-  const matches = [];
-  teams.forEach(team => {
-    const idPattern = team.id.split(/\s+/)
-      .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[\\s_-]+');
-    const match = new RegExp(`(^|[^a-z0-9])(${idPattern})(?=$|[^a-z0-9])`, 'i').exec(title);
-    if (match) matches.push({ index: match.index + match[1].length, displayName: team.displayName, logo: team.imagePath });
-  });
-  matches.sort((a, b) => a.index - b.index);
-  const first = matches[0] || { displayName: null, logo: teamLogos.default };
-  const second = matches[1] || { displayName: null, logo: teamLogos.default };
-  return { selfLogo: first.logo, oppLogo: second.logo, team1Name: first.displayName, team2Name: second.displayName };
+  return window.puhlTeams.matchup(title, LEAGUE_STRUCTURE, leagueKey, window.defaultTeamLogo);
 }
 
 function gameEventIsSelected(title, leagueKey, location) {
@@ -209,7 +187,7 @@ function buildFilterUI() {
       <label for="league-${leagueKey}">${league.name}</label></div>
       <div class="team-checkboxes ${hidden}" id="teams-group-${leagueKey}">`;
     league.teams.forEach(team => {
-      const image = team.imagePath || teamLogos[team.name] || teamLogos.default;
+      const image = team.imagePath || window.defaultTeamLogo;
       const teamChecked = activeTeams.has(team.name) ? 'checked' : '';
       const teamNameArgument = team.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       html += `<label class="filter-label"><input type="checkbox" class="team-cb-${leagueKey}" value="${team.name}" ${teamChecked} onchange="toggleTeam('${teamNameArgument}', this.checked)">
@@ -561,7 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
     background-color: color-mix(in srgb, var(--game-rink-color) 12%, var(--surface));
   }
   .combined-game-card .logo-circle img { max-width: 85%; height: 65%; object-fit: contain; }
-  .combined-game-card .at-symbol { font-size: .7rem; font-weight: 700; }
+  .combined-game-card .at-symbol { color: var(--text); font-size: .7rem; font-weight: 700; }
   .combined-session-card { box-sizing: border-box; padding: 4px; border: 1px solid var(--session-color); border-radius: 6px; background: color-mix(in srgb, var(--session-color) 14%, var(--surface)); text-align: center; }
   .combined-session-card .session-title { font-size: .72rem; line-height: 1.2; white-space: normal; }
   .combined-session-card a { color: inherit; }

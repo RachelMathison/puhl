@@ -1,17 +1,23 @@
-{%- comment -%}Inject the current season into standings URLs stored in league data.{%- endcomment -%}
+{%- assign config = site.data.season_config -%}
+{%- assign selected = include.season | default: config.seasons[config.active_season] -%}
 {
 {%- for division in site.data.league_structure -%}
-  {{- division[0] | jsonify -}}: {
-  {%- for field in division[1] -%}
-    {{- field[0] | jsonify -}}:
-    {%- if field[0] == 'standingsUrl' -%}
-      {%- capture standings_url -%}{{- field[1] -}}{%- if field[1] contains '?' -%}&{%- else -%}?{%- endif -%}subseason={{- site.data.season_config.seasons[site.data.season_config.active_season].subseason -}}{%- endcapture -%}
-      {{- standings_url | jsonify -}}
-    {%- else -%}
-      {{- field[1] | jsonify -}}
-    {%- endif -%}
-    {%- unless forloop.last -%},{%- endunless -%}
-  {%- endfor -%}
-  }{%- unless forloop.last -%},{%- endunless -%}
+  {%- assign division_key = division[0] -%}
+  {%- assign ids = selected.divisions[division_key] -%}
+  {{ division[0] | jsonify }}: {
+    "name": {{ division[1].name | jsonify }},
+    "icsUrl": "https://schedule-worker.portland.hockey/?tags={{ ids.calendar_tags }}",
+    "standingsUrl": "https://standings-worker.portland.hockey/?team={{ ids.standings_id }}&subseason={{ selected.subseason }}",
+    "teams": [
+      {%- for team in division[1].teams -%}
+        {
+          {%- for field in team -%}
+            {{ field[0] | jsonify }}: {{ field[1] | jsonify }},
+          {%- endfor -%}
+          "statsTeamId": {{ ids.team_ids[team.id] | jsonify }}
+        }{% unless forloop.last %},{% endunless %}
+      {%- endfor -%}
+    ]
+  }{% unless forloop.last %},{% endunless %}
 {%- endfor -%}
 }

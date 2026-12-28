@@ -38,7 +38,8 @@
   //--primary-deep: #c3e1db;
 }
 
-:root[data-site-theme="penguins"] {
+:root[data-site-theme="penguins"],
+.player-banner[data-site-theme="penguins"] {
   --primary:#167fbf;
   --primary-deep:#0b4568;
   --subtitle-color:#c2e2da;
@@ -50,11 +51,13 @@
   --watermark-image:#{'url("../images/teams/penguins.png")'};
 }
 
-:root[data-site-theme="penguins"][data-color-mode="dark"] {
+:root[data-site-theme="penguins"][data-color-mode="dark"],
+:root[data-color-mode="dark"] .player-banner[data-site-theme="penguins"] {
   --primary-text:#c2e2da;
 }
 
-:root[data-site-theme="bushtits"] {
+:root[data-site-theme="bushtits"],
+.player-banner[data-site-theme="bushtits"] {
   --primary:#a9aeac;
   --primary-deep:#616566;
   --subtitle-color:#a9aeac;
@@ -65,7 +68,8 @@
   --watermark-image:#{'url("../images/teams/bushtits.png")'};
 }
 
-:root[data-site-theme="eagles"] {
+:root[data-site-theme="eagles"],
+.player-banner[data-site-theme="eagles"] {
   --primary:#1b8ba3;
   --primary-deep:#0b5157;
   --subtitle-color:#1b8ba3;
@@ -76,7 +80,8 @@
   --watermark-image:#{'url("../images/teams/eagles.png")'};
 }
 
-:root[data-site-theme="hooters"] {
+:root[data-site-theme="hooters"],
+.player-banner[data-site-theme="hooters"] {
   --primary:#ef6b24;
   --primary-deep:#29180f;
   --subtitle-color:#ef6b24;
@@ -87,7 +92,8 @@
   --watermark-image:#{'url("../images/teams/hooters.png")'};
 }
 
-:root[data-site-theme="shags"] {
+:root[data-site-theme="shags"],
+.player-banner[data-site-theme="shags"] {
   --primary:#542b80;
   --primary-deep:#291743;
   --subtitle-color:#f0bd32;
@@ -98,19 +104,21 @@
   --watermark-image:#{'url("../images/teams/shags.png")'};
 }
 
-:root[data-site-theme="flamingos"] {
+:root[data-site-theme="flamingos"],
+.player-banner[data-site-theme="flamingos"] {
   --primary:#e77c9b;
   --primary-deep:#fff;
-  --subtitle-color:#75bfc0;
+  --subtitle-color:#89aad1;
   --on-primary:#24151b;
-  --accent:#75bfc0;
+  --accent:#89aad1;
   --on-accent:#102020;
   --header-logo-image:#{'url("../images/teams/flamingos.png")'};
   --watermark-image:#{'url("../images/teams/flamingos.png")'};
   --page-background: linear-gradient(150deg, var(--accent) 0%, var(--primary) 55%, var(--primary-deep) 100%);
 }
 
-:root[data-site-theme="flying"] {
+:root[data-site-theme="flying"],
+.player-banner[data-site-theme="flying"] {
   --primary:#068548;
   --primary-deep:#e7a035;
   --subtitle-color:#e7a035;
@@ -123,7 +131,8 @@
   --page-background: linear-gradient(150deg, var(--accent) 0%, var(--primary) 55%, var(--primary-deep) 100%);
 }
 
-:root[data-site-theme="pigeons"] {
+:root[data-site-theme="pigeons"],
+.player-banner[data-site-theme="pigeons"] {
   --primary:#5a9ed5;
   --primary-deep:#0c405f;
   --subtitle-color:#5a9ed5;
@@ -134,7 +143,8 @@
   --watermark-image:#{'url("../images/teams/pigeons.png")'};
 }
 
-:root[data-site-theme="twocans"] {
+:root[data-site-theme="twocans"],
+.player-banner[data-site-theme="twocans"] {
   --primary:#452576;
   --primary-deep:#187dbd;
   --subtitle-color:#187dbd;
@@ -145,14 +155,16 @@
   --watermark-image:#{'url("../images/teams/two-cans.png")'};
 }
 
-:root[data-site-theme="twocans"][data-color-mode="dark"] {
+:root[data-site-theme="twocans"][data-color-mode="dark"],
+:root[data-color-mode="dark"] .player-banner[data-site-theme="twocans"] {
   --primary:#0eb29f;
   --primary-deep:#452576;
   --accent:#187dbd;
   --page-background: linear-gradient(150deg, var(--accent) 0%, var(--primary-deep) 55%, var(--primary-deep) 100%);
 }
 
-:root[data-site-theme="coqs"] {
+:root[data-site-theme="coqs"],
+.player-banner[data-site-theme="coqs"] {
   --primary:#f7bd1a;
   --primary-deep:#cb2227;
   --subtitle-color:#f7bd1a;
@@ -163,7 +175,8 @@
   --watermark-image:#{'url("../images/teams/coqs.png")'};
 }
 
-:root[data-site-theme="honkers"] {
+:root[data-site-theme="honkers"],
+.player-banner[data-site-theme="honkers"] {
   --primary:#ce2027;
   --primary-deep:#252c62;
   --subtitle-color:#ede0b0;
@@ -175,13 +188,15 @@
   --page-background: linear-gradient(150deg, var(--primary-deep) 0%, var(--primary) 45%, var(--primary) 75%, var(--accent) 100%);
 }
 
-:root[data-site-theme="honkers"][data-color-mode="dark"] {
+:root[data-site-theme="honkers"][data-color-mode="dark"],
+:root[data-color-mode="dark"] .player-banner[data-site-theme="honkers"] {
   --primary:#ce2027;
   --primary-deep:#252c62;
   --page-background: linear-gradient(150deg, var(--primary-deep) 0%, var(--primary) 45%, var(--primary) 75%, var(--accent) 100%);
 }
 
-:root[data-site-theme="boobies"] {
+:root[data-site-theme="boobies"],
+.player-banner[data-site-theme="boobies"] {
   --primary:#252c62;
   --primary-deep:#ce2121;
   --on-primary:#ffffff;
@@ -194,7 +209,8 @@
   --page-background: linear-gradient(150deg, var(--accent) 0%, var(--primary) 40%, var(--primary) 80%, var(--accent) 100%);
 }
 
-:root[data-site-theme="boobies"][data-color-mode="dark"] {
+:root[data-site-theme="boobies"][data-color-mode="dark"],
+:root[data-color-mode="dark"] .player-banner[data-site-theme="boobies"] {
   --primary:#c3e1db;
   --primary-deep:#252c62;
   --on-primary:#15201e;
@@ -212,4 +228,16 @@
   --header-logo-image:#{'url("../images/site/puhl_pride.jpeg")'};
   --watermark-image:#{'url("../images/site/puhl_logo.png")'};
   --page-background: linear-gradient(150deg, #ce2324 0%, #f5743b 20%, #eba433 40%, #11b19d 60%, #167dbc 80%, #46296b 100%);
+}
+
+:root[data-site-theme="scissor"],
+.player-banner[data-site-theme="scissor"] {
+  --primary:#f73d47;
+  --primary-deep:#6f0039;
+  --subtitle-color:#f73d47;
+  --on-primary:#111111;
+  --accent:#f8dbaf;
+  --on-accent:#6f0039;
+  --header-logo-image:#{'url("../images/teams/scissor.png")'};
+  --watermark-image:#{'url("../images/teams/scissor.png")'};
 }

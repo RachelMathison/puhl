@@ -4,6 +4,10 @@ title: Team
 permalink: /team/
 ---
 
+<a id="team-championship" class="team-championship" hidden>
+  <span class="material-symbols-rounded" aria-hidden="true">trophy</span>
+  <span id="team-championship-title"></span>
+</a>
 <div class="team-page-heading">
   <img id="team-heading-logo" class="team-heading-logo" alt="" width="56" height="56" hidden>
   <h1 id="team-title">Team</h1>
@@ -12,6 +16,7 @@ permalink: /team/
     <label for="team-season">Season</label>
     <select id="team-season" name="season">
       {% for season in site.data.season_config.seasons %}
+      {% if season[1].draft %}{% continue %}{% endif %}
       <option value="{{ season[0] | escape }}">{{ season[1].name | escape }}</option>
       {% endfor %}
     </select>
@@ -92,20 +97,17 @@ permalink: /team/
 <script src="{{ '/assets/js/team-calendar.js' | relative_url }}"></script>
 <script>
 (() => {
-  const divisions = {% include league-structure-json.html %};
-  const statsApi = {{ site.data.api_config.stats_api_url | jsonify }};
-  {% capture team_stats_api_url_with_teams %}{% include stats-api-url.html url=site.data.api_config.team_stats_api_url %}{% endcapture %}
-  const teamStatsApi = {{ team_stats_api_url_with_teams | strip | jsonify }};
+  const { key: seasonKey, divisions, subseason } = window.teamSeason;
   const params = new URLSearchParams(window.location.search);
-  const seasons = {{ site.data.season_config.seasons | jsonify }};
-  const activeSeason = {{ site.data.season_config.active_season | jsonify }};
-  const seasonKey = Object.hasOwn(seasons, params.get('season')) ? params.get('season') : activeSeason;
-  const subseason = seasons[seasonKey].subseason;
-  Object.values(divisions).forEach(division => {
-    const url = new URL(division.standingsUrl);
+  const statsApi = {{ site.data.api_config.stats_api_url | jsonify }};
+  const teamStatsApi = {{ site.data.api_config.team_stats_api_url | jsonify }};
+  function seasonStatsUrl(endpoint) {
+    const url = new URL(endpoint, window.location.href);
+    const ids = Object.values(divisions).flatMap(division => division.teams.map(team => team.statsTeamId)).filter(Boolean);
     url.searchParams.set('subseason', subseason);
-    division.standingsUrl = url.href;
-  });
+    url.searchParams.set('team_ids', ids.join(','));
+    return url;
+  }
   const teamId = params.get('team') || params.get('team_id') || params.get('id');
   const status = document.getElementById('team-status');
   const normalize = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -128,9 +130,19 @@ permalink: /team/
     return;
   }
 
+  const divisionKey = Object.keys(divisions).find(key => divisions[key] === team.division);
+  const champion = window.teamSeason.champions?.[divisionKey];
+  if (seasonKey !== {{ site.data.season_config.active_season | jsonify }} && champion?.team === team.id) {
+    const banner = document.getElementById('team-championship');
+    document.getElementById('team-championship-title').textContent = `${window.teamSeason.name} Division Champions`;
+    banner.href = window.siteAssetUrl('/game/') + '?' + new URLSearchParams({ id: champion.game, season: seasonKey });
+    banner.title = 'View championship game';
+    banner.hidden = false;
+  }
+
   document.getElementById('team-title').textContent = team.name;
   const headingLogo = document.getElementById('team-heading-logo');
-  headingLogo.src = window.siteAssetUrl(team.imagePath || '/assets/images/default.png');
+  headingLogo.src = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
   headingLogo.hidden = false;
   document.title = `${team.name} · ${document.title}`;
   status.textContent = '';
@@ -142,6 +154,7 @@ permalink: /team/
   seasonSelect.value = seasonKey;
   seasonSelect.addEventListener('change', () => {
     const url = new URL(window.location.href);
+    url.searchParams.set('team', team.id);
     url.searchParams.set('season', seasonSelect.value);
     window.location.assign(url.href);
   });
@@ -187,6 +200,13 @@ permalink: /team/
     document.getElementById(id).innerHTML = `<h2>${heading}</h2><p class="stats-empty">${escape(text)}</p>`;
   }
 
+  function playerNameMarkup(player, hideGoalieTag = false) {
+    const name = player.name || 'Unknown player';
+    const label = escape(hideGoalieTag ? name.replace(/\s*-\s*\(G\)\s*$/i, '') : name);
+    if (!player.name) return label;
+    return `<a href="{{ '/player/' | relative_url }}?name=${encodeURIComponent(player.name)}">${label}</a>`;
+  }
+
   function renderLeaders(id, heading, players, key, ascending = false) {
     const eligible = players.filter(player => Number(player.gp) > 0 && player[key] !== '' && player[key] != null && Number.isFinite(Number(player[key])));
     if (!eligible.length) return message(id, heading, 'No statistics available yet.');
@@ -196,7 +216,7 @@ permalink: /team/
       <h2>${heading}</h2>
       <div class="team-summary-leader">
         <strong class="team-summary-value">${key === 'gaa' ? best.toFixed(2) : best}</strong>
-        <p class="team-summary-names">${leaders.map(player => escape(key === 'gaa' ? (player.name || 'Unknown player').replace(/\s*-\s*\(G\)\s*$/i, '') : (player.name || 'Unknown player'))).join('<br>')}</p>
+        <p class="team-summary-names">${leaders.map(player => playerNameMarkup(player, key === 'gaa')).join('<br>')}</p>
       </div>
       ${leaders.length > 1 ? '<span class="team-summary-tie">Tied leaders</span>' : ''}`;
   }
@@ -211,8 +231,7 @@ permalink: /team/
     const container = document.getElementById('team-stats-content');
     try {
       if (!teamStatsApi) throw new Error('Team statistics are not configured.');
-      const url = new URL(teamStatsApi, window.location.href);
-      url.searchParams.set('subseason', subseason);
+      const url = seasonStatsUrl(teamStatsApi);
       const data = await fetchJson(url);
       const identifiers = [team.name, team.id, ...(team.statsAliases || [])].map(normalize).filter(Boolean);
       const rows = data.teams || [];
@@ -353,7 +372,7 @@ permalink: /team/
     };
     const format = (player, key) => {
       const value = player[key];
-      if (key === 'name') return escape(value || 'Unknown player');
+      if (key === 'name') return playerNameMarkup(player);
       if (value === undefined || value === null || value === '') return '&ndash;';
       if (['gaa', 'avgPts', 'svPct'].includes(key) && Number.isFinite(Number(value))) {
         return Number(value).toFixed(key === 'svPct' ? 3 : 2);
@@ -409,17 +428,14 @@ permalink: /team/
     }
   }
 
-  {% capture stats_api_url_with_teams %}{% include stats-api-url.html url=site.data.api_config.stats_api_url %}{% endcapture %}
   let teamEvents = [];
   const scheduleStatus = document.getElementById('team-schedule-status');
   const scheduleContainer = document.getElementById('team-games');
-  const divisionKey = Object.keys(divisions).find(key => divisions[key] === team.division);
-  const scheduleStatsUrl = new URL({{ stats_api_url_with_teams | strip | jsonify }});
-  scheduleStatsUrl.searchParams.set('subseason', subseason);
   const games = window.createLeagueGames({
     divisions: { [divisionKey]: team.division },
-    statsUrl: scheduleStatsUrl.href,
+    statsUrl: seasonStatsUrl(statsApi).href,
     returnTeam: true,
+    seasonKey,
     onUpdate: renderTeamSchedule
   });
   const calendar = window.createTeamCalendar({ games, team });
@@ -452,8 +468,14 @@ permalink: /team/
     }
   }
 
-  loadPlayers();
-  loadTeamStats();
+  if (team.statsTeamId) {
+    loadPlayers();
+    loadTeamStats();
+  } else {
+    for (const id of ['team-roster', 'team-stats']) {
+      document.getElementById(id).innerHTML = '<p class="stats-empty" role="status">No statistics are available for this team this season.</p>';
+    }
+  }
   loadTeamSchedule();
 })();
 </script>

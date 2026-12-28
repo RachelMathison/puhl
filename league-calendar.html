@@ -149,44 +149,11 @@ const STORAGE_KEY_TEAMS = 'puhl_selected_teams';
 const STORAGE_KEY_SHOW_ALL_TEAMS = 'puhl_show_all_teams';
 
 // --- League & Team Configurations ---
-const LEAGUE_STRUCTURE = {
-  comp: {
-    name: 'Competitive',
-    icsUrl: 'https://schedule-worker.portland.hockey/?tags=9565189,9565371,9565372,9565373,9565374',
-    teams: [
-      { name: 'Bushtits', id: 'bushtits', imagePath: '/assets/images/teams/bushtits.png' },
-      { name: 'Eagles', id: 'eagles', imagePath: '/assets/images/teams/eagles.png' },
-      { name: 'Hooters', id: 'hooters', imagePath: '/assets/images/teams/hooters.png' },
-      { name: 'Imperial Shags', id: 'shags', imagePath: '/assets/images/teams/shags.png' }
-    ]
-  },
-  rec: {
-    name: 'Recreational',
-    icsUrl: 'https://schedule-worker.portland.hockey/?tags=9565190,9565382,9565383,9565384,9565385',
-    teams: [
-      { name: 'Boobies', id: 'boobies', imagePath: '/assets/images/teams/boobies.png' },
-      { name: 'Golden Coqs', id: 'coqs', imagePath: '/assets/images/teams/coqs.png' },
-      { name: 'Flamingos', id: 'flamingos', imagePath: '/assets/images/teams/flamingos.png' },
-      { name: "Flying V's", id: "flying", imagePath: '/assets/images/teams/flying_vs.png' }
-    ]
-  },
-  novice: {
-    name: 'Novice',
-    icsUrl: 'https://schedule-worker.portland.hockey/?tags=9565195,9565397,9565398,9565399,9565400',
-    teams: [
-      { name: 'Penguins', id: 'penguins', imagePath: '/assets/images/teams/penguins.png' },
-      { name: 'Two Cans', id: 'two cans', imagePath: '/assets/images/teams/two-cans.png' },
-      { name: 'Pigeons', id: 'pigeons', imagePath: '/assets/images/teams/pigeons.png' },
-      { name: 'Honkers', id: 'honkers', imagePath: '/assets/images/teams/honkers.png' }
-    ]
-  }
-};
+const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
 
-const teamLogos = window.pageTeamLogos || {};
 
 const activeLeagues = new Set();
 const activeTeams = new Set();
-const allTeamConfigs = [];
 let showAllTeamsMode = true;
 
 // Load state from localStorage or initialize defaults
@@ -201,7 +168,7 @@ function loadSavedFilters() {
   }
 
   if (savedTeams !== null) {
-    JSON.parse(savedTeams).forEach(name => activeTeams.add(name));
+    window.puhlTeams.restore(LEAGUE_STRUCTURE, savedTeams, activeTeams);
   } else {
     Object.values(LEAGUE_STRUCTURE).forEach(league => {
       league.teams.forEach(team => activeTeams.add(team.name));
@@ -217,59 +184,11 @@ function loadSavedFilters() {
 
 function saveFiltersToStorage() {
   localStorage.setItem(STORAGE_KEY_LEAGUES, JSON.stringify(Array.from(activeLeagues)));
-  localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(Array.from(activeTeams)));
+  localStorage.setItem(STORAGE_KEY_TEAMS, window.puhlTeams.serialize(LEAGUE_STRUCTURE, activeTeams));
 }
 
-// Initialize structure lookups
-Object.entries(LEAGUE_STRUCTURE).forEach(([leagueKey, league]) => {
-  league.teams.forEach(team => {
-    allTeamConfigs.push({
-      displayName: team.name,
-      id: String(team.id).toLowerCase(),
-      leagueKey,
-      imagePath: team.imagePath || teamLogos[team.name] || teamLogos.default
-    });
-  });
-});
-
-// Match team IDs as whole words and within the event's division so unrelated
-// text or another division's team cannot affect the selected-team filter.
 function getMatchupDetails(title, leagueKey) {
-  if (!title) return { selfLogo: teamLogos.default, oppLogo: teamLogos.default, team1Name: null, team2Name: null };
-
-  const lowerTitle = title.toLowerCase();
-  const teams = leagueKey
-    ? allTeamConfigs.filter(team => team.leagueKey === leagueKey)
-    : allTeamConfigs;
-  const matches = [];
-
-  teams.forEach(team => {
-    const idPattern = team.id
-      .split(/\s+/)
-      .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[\\s_-]+');
-    const match = new RegExp(`(^|[^a-z0-9])(${idPattern})(?=$|[^a-z0-9])`).exec(lowerTitle);
-    const idx = match ? match.index + match[1].length : -1;
-    if (idx !== -1) {
-      matches.push({
-        index: idx,
-        displayName: team.displayName,
-        logo: team.imagePath
-      });
-    }
-  });
-
-  matches.sort((a, b) => a.index - b.index);
-
-  const t1 = matches[0] || { displayName: null, logo: teamLogos.default };
-  const t2 = matches[1] || { displayName: null, logo: teamLogos.default };
-
-  return {
-    selfLogo: t1.logo,
-    oppLogo: t2.logo,
-    team1Name: t1.displayName,
-    team2Name: t2.displayName
-  };
+  return window.puhlTeams.matchup(title, LEAGUE_STRUCTURE, leagueKey, window.defaultTeamLogo);
 }
 
 // In the single-game calendar card, show the opponent when only one side of
@@ -381,7 +300,7 @@ function buildFilterUI() {
     `;
     
     league.teams.forEach(team => {
-      const imgPath = team.imagePath || teamLogos[team.name] || teamLogos.default;
+      const imgPath = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
       const teamChecked = activeTeams.has(team.name) ? 'checked' : '';
       const teamNameArgument = team.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       html += `

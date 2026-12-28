@@ -39,10 +39,9 @@ const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
 const SCHEDULE_STATS_API_URL = {{ stats_api_url_with_teams | strip | jsonify }};
 const GAME_PAGE_MODE = {{ game_page_mode | jsonify }};
 
-const teamLogos = window.pageTeamLogos || {};
 Object.values(LEAGUE_STRUCTURE).forEach(league => {
   (league.teams || []).forEach(team => {
-    team.imagePath = window.siteAssetUrl(team.imagePath || teamLogos[team.name] || teamLogos.default);
+    team.imagePath = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
   });
 });
 
@@ -69,7 +68,7 @@ function loadSavedFilters() {
   }
 
   if (savedTeams !== null) {
-    JSON.parse(savedTeams).forEach(name => activeTeams.add(name));
+    window.puhlTeams.restore(LEAGUE_STRUCTURE, savedTeams, activeTeams);
   } else if (themeDivision) {
     themeDivision.teams.forEach(team => activeTeams.add(team.name));
   } else {
@@ -87,7 +86,7 @@ function loadSavedFilters() {
 
 function saveFiltersToStorage() {
   localStorage.setItem(STORAGE_KEY_LEAGUES, JSON.stringify(Array.from(activeLeagues)));
-  localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(Array.from(activeTeams)));
+  localStorage.setItem(STORAGE_KEY_TEAMS, window.puhlTeams.serialize(LEAGUE_STRUCTURE, activeTeams));
 }
 
 // Check if an event is active based on current selection
@@ -103,7 +102,7 @@ let scheduleWeekOffset = 0;
 let selectedScoreDateKey = null;
 let selectedScheduleDateKey = null;
 let scoreDateInitialized = false;
-const { allTeamConfigs, getMatchupDetails, escapeLeaderHtml, gameDetailHref, getLocalDateKey, getScoreCardKey, loadPastGameDetails, loadPastScheduleResults, loadScheduleTeamLeaders, loadScheduleStandings, fetchDivisionEvents, renderScoreGroups } = window.createLeagueGames({ divisions: LEAGUE_STRUCTURE, statsUrl: SCHEDULE_STATS_API_URL, onUpdate: () => { if (masterAllEvents.length) renderListView(); } });
+const { allTeamConfigs, getMatchupDetails, escapeLeaderHtml, gameDetailHref, getLocalDateKey, getScoreCardKey, loadPastGameDetails, loadPastScheduleResults, loadScheduleTeamLeaders, loadScheduleStandings, fetchDivisionEvents, renderScoreGroups } = window.createLeagueGames({ divisions: LEAGUE_STRUCTURE, seasonKey: {{ site.data.season_config.active_season | jsonify }}, statsUrl: SCHEDULE_STATS_API_URL, onUpdate: () => { if (masterAllEvents.length) renderListView(); } });
 
 document.addEventListener('DOMContentLoaded', function() {
   loadSavedFilters();
@@ -136,7 +135,7 @@ function buildFilterUI() {
     `;
     
     league.teams.forEach(team => {
-      const imgPath = team.imagePath || teamLogos[team.name] || teamLogos.default;
+      const imgPath = team.imagePath || window.defaultTeamLogo;
       const teamChecked = activeTeams.has(team.name) ? 'checked' : '';
       const teamNameArgument = team.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       html += `
@@ -382,7 +381,7 @@ function renderListView() {
 
   let html = '';
   for (const dateKey in grouped) {
-    const hasPastGames = grouped[dateKey].some(event => new Date(event.start) < new Date());
+    const hasPastGames = grouped[dateKey].some(event => window.isPastGameDay(event.start));
     const date = new Date(`${dateKey}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     html += `<div class="date-group${GAME_PAGE_MODE === 'scores' ? ' scores-date-group' : ''}" id="schedule-day-${dateKey}">
       <h3 class="date-header">${date}</h3>`;
@@ -404,7 +403,7 @@ function renderListView() {
     grouped[dateKey].forEach(event => {
       const timeStr = new Date(event.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       const matchup = getMatchupDetails(event.title, event.leagueKey);
-      const isPastGame = new Date(event.start) < new Date();
+      const isPastGame = window.isPastGameDay(event.start);
 
       html += `
         <tr>

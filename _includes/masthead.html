@@ -102,7 +102,6 @@
     if (!siteBasePath || normalizedPath === siteBasePath || normalizedPath.startsWith(`${siteBasePath}/`)) return normalizedPath;
     return `${siteBasePath}${normalizedPath}`;
   };
-  window.pageTeamLogos = Object.fromEntries(Object.entries({{ site.data.team_logos | jsonify }})
-    .map(([key, path]) => [key, window.siteAssetUrl(path)]));
+  window.defaultTeamLogo = window.siteAssetUrl({{ site.data.team_config.default_logo_path | jsonify }});
 
 </script>

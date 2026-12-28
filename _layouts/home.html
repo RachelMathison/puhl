@@ -4,11 +4,6 @@ layout: default
 
 <script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js"></script>
 
-<script>
-  const teamLogos = Object.fromEntries(Object.entries({{ site.data.team_logos | jsonify }})
-    .map(([key, path]) => [key, window.siteAssetUrl(path)]));
-</script>
-
 {% include theme-controls.html id_prefix="home" variant="home-theme-controls" %}
 
 <main class="home-division-grid" aria-label="League divisions">
@@ -49,12 +44,11 @@ layout: default
 document.addEventListener('DOMContentLoaded', function () {
   const HOME_DIVISION_ORDER = ['novice', 'rec', 'comp'];
   const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
-  const DEFAULT_TEAM_LOGO = teamLogos.default || '';
   const standingsRequests = new Map();
 
   Object.values(LEAGUE_STRUCTURE).forEach(division => {
     (division.teams || []).forEach(team => {
-      team.imagePath = window.siteAssetUrl(team.imagePath || teamLogos[team.name] || DEFAULT_TEAM_LOGO);
+      team.imagePath = window.siteAssetUrl(team.imagePath || window.defaultTeamLogo);
     });
   });
 
@@ -62,6 +56,13 @@ document.addEventListener('DOMContentLoaded', function () {
     return String(value ?? '').replace(/[&<>"']/g, character => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[character]);
+  }
+
+  function renderTeamName(team, fallback) {
+    const name = escapeHtml(team?.name || fallback);
+    if (!team?.id) return name;
+    const href = window.siteAssetUrl('/team/') + '?id=' + encodeURIComponent(team.id);
+    return `<a href="${escapeHtml(href)}">${name}</a>`;
   }
 
   function decodeHtmlEntities(value) {
@@ -75,21 +76,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function getMatchedTeams(title, division) {
-    const normalizedTitle = decodeHtmlEntities(title).toLowerCase();
-    const matches = [];
-    (division.teams || []).forEach(team => {
-      const identifiers = [team.id, team.name, ...(team.statsAliases || [])].filter(Boolean);
-      identifiers.forEach(identifier => {
-        const pattern = String(identifier).toLowerCase().trim().split(/\s+/)
-          .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-          .join('[\\s_-]+');
-        const match = new RegExp(`(^|[^a-z0-9])(${pattern})(?=$|[^a-z0-9])`).exec(normalizedTitle);
-        if (match) matches.push({ team, index: match.index + match[1].length });
-      });
-    });
-    matches.sort((a, b) => a.index - b.index);
-    return matches.filter((match, index) => matches.findIndex(item => item.team.id === match.team.id) === index)
-      .slice(0, 2).map(match => match.team);
+    return window.puhlTeams.matchedTeams(decodeHtmlEntities(title), division.teams);
   }
 
   function findTeamStanding(team, rows) {
@@ -110,7 +97,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const record = standing
           ? `${standing.W || 0}-${standing.L || 0}-${standing.T || 0}`
           : '';
-        return `<div class="home-game-team"><img src="${escapeHtml(team.imagePath)}" alt=""><span class="home-game-team-name">${escapeHtml(team.name)}</span>${record ? `<span class="home-game-record">${escapeHtml(record)}</span>` : ''}</div>`;
+        return `<div class="home-game-team"><img src="${escapeHtml(team.imagePath)}" alt=""><span class="home-game-team-name">${renderTeamName(team)}</span>${record ? `<span class="home-game-record">${escapeHtml(record)}</span>` : ''}</div>`;
       }).join('')
       : `<p class="home-game-fallback">${escapeHtml(decodeHtmlEntities(event.title || 'League game'))}</p>`;
     const date = event.start.toLocaleDateString([], { month: 'short', day: 'numeric' });
@@ -148,7 +135,7 @@ document.addEventListener('DOMContentLoaded', function () {
           start: game.startDate.toJSDate(),
           location: game.location || ''
         };
-      }).filter(game => game.start && game.start > now)
+      }).filter(game => game.start && !window.isPastGameDay(game.start, now))
         .sort((a, b) => a.start - b.start).slice(0, 2);
 
       container.innerHTML = games.length
@@ -158,17 +145,6 @@ document.addEventListener('DOMContentLoaded', function () {
       console.error(`Could not load ${division.name} games:`, error);
       container.innerHTML = '<p class="home-data-message">Could not load upcoming games.</p>';
     }
-  }
-
-  function getStandingsLogo(teamName, division) {
-    const normalizedName = normalizeTeamName(teamName);
-    const team = (division.teams || []).find(candidate => {
-      const identifiers = [candidate.name, candidate.id, ...(candidate.statsAliases || [])]
-        .map(normalizeTeamName).filter(Boolean);
-      return identifiers.some(identifier => normalizedName === identifier ||
-        (identifier.length >= 5 && normalizedName.includes(identifier)));
-    });
-    return team?.imagePath || DEFAULT_TEAM_LOGO;
   }
 
   function getDivisionStandings(divisionKey, division) {
@@ -190,11 +166,12 @@ document.addEventListener('DOMContentLoaded', function () {
       const rows = await getDivisionStandings(divisionKey, division);
       rows.sort((a, b) => Number(b.PTS || 0) - Number(a.PTS || 0));
       tbody.innerHTML = rows.length ? rows.map((row, index) => {
-        const teamName = decodeHtmlEntities(row.Team || 'Unknown');
-        const logo = getStandingsLogo(teamName, division);
+        const label = decodeHtmlEntities(row.Team || 'Unknown');
+        const team = window.puhlTeams.find(division.teams, label);
+        const logo = team?.imagePath || window.defaultTeamLogo;
         return `<tr>
           <td class="home-standings-rank">${index + 1}</td>
-          <td><div class="home-standings-team"><img src="${escapeHtml(logo)}" alt=""><span>${escapeHtml(teamName)}</span></div></td>
+          <td><div class="home-standings-team"><img src="${escapeHtml(logo)}" alt=""><span>${renderTeamName(team, label)}</span></div></td>
           <td><strong>${escapeHtml(row.PTS || 0)}</strong></td>
         </tr>`;
       }).join('') : '<tr><td colspan="3" class="home-data-message">No standings available.</td></tr>';
