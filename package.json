@@ -1,0 +1,17 @@
+{
+  "private": true,
+  "scripts": {
+    "test:api": "node _dev/test-api.mjs",
+    "sync:reports": "node _dev/reports.mjs",
+    "sync:spring": "node _dev/spring.mjs",
+    "sync:watch": "node _dev/spring.mjs --watch",
+    "import:fall": "node _dev/import-fall.mjs",
+    "db:local": "wrangler d1 migrations apply DB --local --config _dev/wrangler.jsonc",
+    "dev": "npm run db:local && wrangler dev --local --config _dev/wrangler.jsonc --ip 127.0.0.1 --port 8787 --test-scheduled",
+    "site:local": "bundle exec ruby -rjekyll -r./_dev/plugins/local_apis.rb -S jekyll serve --host 127.0.0.1 --port 4000 --destination _site-dev"
+  },
+  "devDependencies": {
+    "node": "^22.24.0",
+    "wrangler": "^4.177.0"
+  }
+}

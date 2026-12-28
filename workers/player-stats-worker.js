@@ -45,7 +45,7 @@ function normalizeHeader(header) {
   return aliases[normalized] || normalized;
 }
 
-function parseStatTables(html, sourceUrl) {
+export function parseStatTables(html, sourceUrl) {
   const parsed = { skaters: [], goalies: [] };
   const tables = html.match(/<table\b[\s\S]*?<\/table>/gi) || [];
 

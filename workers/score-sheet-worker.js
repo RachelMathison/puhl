@@ -31,7 +31,7 @@ function decodeHtml(value = '') {
     });
 }
 
-function textContent(html = '') {
+export function textContent(html = '') {
   return decodeHtml(String(html)
     .replace(/<!--([\s\S]*?)-->/g, ' ')
     .replace(/<br\s*\/?>/gi, ' ')
@@ -50,6 +50,8 @@ function normalizeCell(value = '') {
     goal: 'g',
     assists: 'a',
     assist: 'a',
+    powerplaygoals: 'ppg',
+    powerplayassists: 'ppa',
     no: 'number',
     '#': 'number',
     min: 'minutes',
@@ -187,6 +189,8 @@ function parseSkaterTable(table) {
       number: numberIndex >= 0 ? textContent(row.cells[numberIndex]?.text || '') || null : null,
       goals: numericValue(row.cells[headers.indexOf('g')]?.text) ?? 0,
       assists: numericValue(row.cells[headers.indexOf('a')]?.text) ?? 0,
+      ppg: numericValue(row.cells[headers.indexOf('ppg')]?.text),
+      ppa: numericValue(row.cells[headers.indexOf('ppa')]?.text),
       pim: numericValue(row.cells[headers.indexOf('pim')]?.text),
       gwg: numericValue(row.cells[headers.indexOf('gwg')]?.text)
     };
@@ -262,7 +266,7 @@ function parseBoxScore(table, html) {
   }).filter(team => team && team.name);
 }
 
-function parseScoreSheet(html, gameId, sourceUrl) {
+export function parseScoreSheet(html, gameId, sourceUrl) {
   const tables = parseTables(html);
   const scoreTable = tables.find(table => table.id === 'box_score');
   const shotTable = tables
