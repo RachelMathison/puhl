@@ -1,6 +1,8 @@
+---
+---
 // Shared calendar loading, team matching, score cards, and scoresheet caching.
 window.createLeagueGames = function ({ divisions: LEAGUE_STRUCTURE, statsUrl: SCHEDULE_STATS_API_URL, onUpdate = () => {}, returnTeam = false, seasonKey }) {
-const SCORE_SHEET_API_URL = 'https://score-sheet.portland.hockey/';
+const SCORE_SHEET_API_URL = '{% include preview-api-url.html url="https://score-sheet.portland.hockey/" %}';
 const allTeamConfigs = [];
 let scheduleLeaderPlayersByTeam = new Map();
 let scheduleStandingsByTeam = new Map();
@@ -245,7 +247,7 @@ function getScoreCardKey(event) {
 function gameDetailHref(gameId, returnDate, event, matchup, teamTab = 'scores') {
   const query = new URLSearchParams();
   if (gameId) query.set('id', gameId);
-  if (seasonKey) query.set('season', seasonKey);
+  if (event?.seasonKey || seasonKey) query.set('season', event?.seasonKey || seasonKey);
   if (returnDate) query.set('returnDate', returnDate);
   if (event?.start) query.set('date', getLocalDateKey(new Date(event.start)));
   if (event?.leagueKey) query.set('league', event.leagueKey);
@@ -398,6 +400,10 @@ function loadPastGameDetails(events) {
       .then(result => {
         const currentTarget = document.getElementById(`scores-game-result-${getScoreCardKey(event)}`);
         if (currentTarget) currentTarget.innerHTML = renderPastGameDetails(result, event, matchup);
+        if (event.archiveOnly && result.location) {
+          const location = currentTarget?.closest('.scores-game-card')?.querySelector('.scores-game-location');
+          if (location) location.textContent = result.location;
+        }
         const statusLabel = completedGameLabel(result.status);
         const statusTarget = document.getElementById(`scores-game-status-${getScoreCardKey(event)}`);
         if (statusTarget && statusLabel) {
@@ -428,6 +434,11 @@ function loadPastScheduleResults(events) {
       .then(result => {
         const currentTarget = document.getElementById(targetId);
         if (currentTarget) currentTarget.innerHTML = renderScheduleGameResult(result, event, matchup);
+        const row = currentTarget?.closest('tr');
+        if (event.archiveOnly && row) {
+          row.querySelector('.time-cell').textContent = result.time || '—';
+          row.querySelector('.location-cell').textContent = result.location || '—';
+        }
       })
       .catch(error => {
         console.error(`Could not load schedule result for game ${event.gameId}:`, error);

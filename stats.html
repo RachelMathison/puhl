@@ -141,9 +141,10 @@ permalink: /stats/
 <script>
   const seasonSelect = document.getElementById('stats-season');
   const statsParams = new URLSearchParams(window.location.search);
-  const seasons = {% include published-seasons-json.html %};
+  const seasons = window.puhlSeasons;
   const seasonKey = Object.hasOwn(seasons, statsParams.get('season'))
-    ? statsParams.get('season') : {{ site.data.season_config.active_season | jsonify }};
+    ? statsParams.get('season') : window.puhlActive;
+  seasonSelect.replaceChildren(...Object.entries(window.puhlSeasons).map(([key, s]) => new Option(s.name, key)));
   seasonSelect.value = seasonKey;
   const { divisions: DIVISIONS, subseason } = seasons[seasonKey];
   const statsTeamIds = [];
@@ -160,8 +161,8 @@ permalink: /stats/
     return url.href;
   }
 
-  const STATS_API_URL = statsUrl({{ site.data.api_config.stats_api_url | jsonify }});
-  const TEAM_STATS_API_URL = statsUrl({{ site.data.api_config.team_stats_api_url | jsonify }});
+  const STATS_API_URL = statsUrl("{% include preview-api-url.html url=site.data.api_config.stats_api_url %}");
+  const TEAM_STATS_API_URL = statsUrl("{% include preview-api-url.html url=site.data.api_config.team_stats_api_url %}");
   seasonSelect.addEventListener('change', () => {
     const url = new URL(window.location.href);
     url.searchParams.set('season', seasonSelect.value);
@@ -278,7 +279,9 @@ permalink: /stats/
   function playerNameMarkup(player) {
     const name = escapeHtml(player.name || 'Unknown player');
     if (!player.name) return name;
-    return `<a href="{{ '/player/' | relative_url }}?name=${encodeURIComponent(player.name)}">${name}</a>`;
+    const params = new URLSearchParams({ name: player.name });
+    if (player.playerId) params.set('playerId', player.playerId);
+    return `<a href="{{ '/player/' | relative_url }}?${params}">${name}</a>`;
   }
 
   function formatMetric(value, metricKey) {

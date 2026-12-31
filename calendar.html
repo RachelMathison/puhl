@@ -56,7 +56,7 @@ permalink: /calendar/
 </div>
 
 <script>
-const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
+const LEAGUE_STRUCTURE = window.puhlSeasons[window.puhlActive].divisions;
 const calendarsConfig = {{ site.data.training_calendar | jsonify }};
 const EXTRA_ICE_URL = {{ site.data.api_config.extra_ice_url | jsonify }};
 const GAME_STORAGE_KEY = 'puhl_show_games';

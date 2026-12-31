@@ -47,11 +47,12 @@ permalink: /player/
 <script>
 (() => {
   {% include player-team.js %}
-  const seasons = {% include published-seasons-json.html %};
-  const active = {{ site.data.season_config.active_season | jsonify }};
+  const seasons = window.puhlSeasons;
+  const active = window.puhlActive;
   const themes = window.siteThemeMetadata;
-  const clean = name => String(name || '').replace(/\s*-?\s*\(G\)\s*$/i, '').trim().replace(/\s+/g, ' ');
+  const clean = name => String(name || '').replace(/\s*-?\s*\([GCA]\)\s*$/i, '').trim().replace(/\s+/g, ' ');
   const requested = clean(new URLSearchParams(location.search).get('name'));
+  const requestedId = new URLSearchParams(location.search).get('playerId');
   const key = name => clean(name).normalize('NFC').toLowerCase();
   const banner = document.querySelector('.player-banner');
   const results = document.querySelector('.player-results');
@@ -139,7 +140,7 @@ permalink: /player/
     const { divisions, playoffSubseason, subseason } = seasons[id];
     // League structure lists divisions from highest to lowest.
     const teams = Object.values(divisions).flatMap(d => d.teams).filter(t => t.statsTeamId);
-    const url = new URL({{ site.data.api_config.stats_api_url | jsonify }});
+    const url = new URL("{% include preview-api-url.html url=site.data.api_config.stats_api_url %}");
     url.searchParams.set('subseason', phase === 'playoffs' ? playoffSubseason : subseason);
     url.searchParams.set('team_ids', teams.map(t => t.statsTeamId).join(','));
     const response = await fetch(url);
@@ -151,7 +152,7 @@ permalink: /player/
       ...matchPlayerTeam(row, divisions), group, id, phase
     })));
     // A goalie's scoring line is not an additional game played.
-    const identity = row => JSON.stringify([key(row.name), row.teamKey || row.teamName || row.team]);
+    const identity = row => JSON.stringify([row.playerId ?? key(row.name), row.teamKey || row.teamName || row.team]);
     const goalies = new Map(matches.filter(row => row.group === 'goalies' && row.teamKey)
       .map(row => [identity(row), row]));
     const rows = matches.filter(row => {
@@ -174,7 +175,7 @@ permalink: /player/
     // records that feed both the summary cards and the career tables.
     const byPlayer = new Map();
     for (const row of lines) {
-      const identity = JSON.stringify([key(row.name), row.group, row.teamKey || row.teamName || row.team]);
+      const identity = JSON.stringify([row.playerId ?? key(row.name), row.group, row.teamKey || row.teamName || row.team]);
       if (!byPlayer.has(identity)) byPlayer.set(identity, []);
       byPlayer.get(identity).push(row);
     }
@@ -182,14 +183,18 @@ permalink: /player/
       const first = entries[0];
       return { ...first, ...totalsFor(entries, first.group) };
     });
-    const rows = roster.filter(row => key(row.name) === key(requested));
+    return { roster, lines, partial };
+  }
+
+  function seasonRows(id, { roster, lines, partial }, matches) {
+    const rows = roster.filter(matches);
     for (const row of rows) {
       if (!partial) row.badges = rankings(row, roster.filter(peer => peer.group === row.group), row.group);
     }
     const order = Object.keys(seasons[id].divisions);
     const rank = row => row.divisionKey ? order.indexOf(row.divisionKey) : Infinity;
     rows.sort((a, b) => rank(a) - rank(b));
-    return { rows, partial, logs: lines.filter(row => key(row.name) === key(requested)) };
+    return { rows, logs: lines.filter(matches) };
   }
 
   function showHeader(rows) {
@@ -372,15 +377,26 @@ permalink: /player/
   }
 
   async function render() {
-    if (!requested) {
+    if (!requested && !requestedId) {
       status.textContent = 'Select a player on the Stats page to view their profile.';
       return;
     }
     const ids = [active, ...Object.keys(seasons).filter(id => id !== active)];
     const responses = await Promise.allSettled(ids.map(loadSeason));
-    const logRows = responses.flatMap(r => r.value?.logs || []);
+    const candidates = responses.flatMap(r => r.value?.lines || []);
+    const careers = new Set(candidates.filter(row => requestedId
+      ? String(row.playerId) === requestedId : key(row.name) === key(requested))
+      .map(row => row.careerId).filter(Boolean));
+    if (careers.size > 1) {
+      status.textContent = 'Several players share this name. Select a player from the Stats page.';
+      return;
+    }
+    const matches = row => careers.size ? careers.has(row.careerId)
+      : !requestedId && key(row.name) === key(requested);
+    const records = responses.flatMap((r,i) => r.value ? [seasonRows(ids[i],r.value,matches)] : []);
+    const logRows = records.flatMap(r => r.logs);
     const partial = responses.some(r => r.status === 'rejected' || r.value.partial);
-    const rows = responses.flatMap(r => r.value?.rows || []);
+    const rows = records.flatMap(r => r.rows);
     if (!rows.length) {
       status.textContent = partial ? 'Unable to load all player statistics. Please try again later.' : 'No statistics found for ' + requested + '.';
       return;

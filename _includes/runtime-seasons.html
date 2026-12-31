@@ -1,0 +1,33 @@
+{% if site.serving and site.port == 4001 %}
+  {% assign season_api = site.data.api_config.local_base %}
+{% else %}
+  {% assign season_api = site.data.api_config.production_base %}
+{% endif %}
+<script src="{{ season_api }}/season-config.js"></script>
+<script>
+(() => {
+  // Keep the build-time snapshot available when the API is offline.
+  if (!window.puhlConfig) {
+    window.puhlActive = {{ site.data.season_config.active_season | jsonify }};
+    window.puhlSeasons = {% include published-seasons-json.html %};
+    return;
+  }
+  const catalog = {{ site.data.league_structure | jsonify }};
+  const {active_season, seasons} = window.puhlConfig;
+  window.puhlActive = active_season;
+  window.puhlSeasons = Object.fromEntries(Object.entries(seasons).map(([key, s]) => {
+    const divisions = {};
+    for (const [code, group] of Object.entries(catalog)) {
+      const d = s.divisions[code];
+      divisions[code] = {
+        name: group.name,
+        icsUrl: '{{ season_api }}/schedule-worker/?tags=' + d.calendar_tags + '&subseason=' + s.subseason,
+        standingsUrl: '{{ season_api }}/standings-worker/?team=' + d.standings_id + '&subseason=' + s.subseason,
+        teams: group.teams.map(team => ({...team, statsTeamId: d.team_ids[team.id] ?? null}))
+      };
+    }
+    return [key, {name:s.name, subseason:s.subseason, playoffSubseason:s.playoff_subseason,
+      champions:s.champions, divisions}];
+  }));
+})();
+</script>

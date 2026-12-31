@@ -1,17 +1,46 @@
 {
   "private": true,
   "scripts": {
+    "test:admin": "node --experimental-strip-types _dev/test-admin.mjs",
+    "deploy:admin": "npm run build:admin && npm run typecheck && npm run test:admin && wrangler deploy --config workers/admin/wrangler.jsonc",
+    "strength": "node _dev/strength.mts",
+    "typecheck": "node _dev/build-seasons.mjs && tsc --noEmit",
+    "test:identities": "node _dev/test-identities.mjs",
+    "test:sync": "node _dev/test-sync.mjs",
     "test:api": "node _dev/test-api.mjs",
-    "sync:reports": "node _dev/reports.mjs",
-    "sync:spring": "node _dev/spring.mjs",
-    "sync:watch": "node _dev/spring.mjs --watch",
-    "import:fall": "node _dev/import-fall.mjs",
+    "sync:reports": "node _dev/build-seasons.mjs && node _dev/reports.mts",
+    "sync:spring": "node _dev/build-seasons.mjs && node _dev/current.mts",
+    "sync:watch": "node _dev/build-seasons.mjs && node _dev/current.mts --watch",
+    "import:fall": "npm run import:season -- fall_2026",
+    "import:season": "node _dev/build-seasons.mjs && node _dev/import-season.mjs",
+    "sync:current": "node _dev/build-seasons.mjs && node _dev/current.mts",
+    "config:seasons": "node _dev/build-seasons.mjs",
     "db:local": "wrangler d1 migrations apply DB --local --config _dev/wrangler.jsonc",
     "dev": "npm run db:local && wrangler dev --local --config _dev/wrangler.jsonc --ip 127.0.0.1 --port 8787 --test-scheduled",
-    "site:local": "bundle exec ruby -rjekyll -r./_dev/plugins/local_apis.rb -S jekyll serve --host 127.0.0.1 --port 4000 --destination _site-dev"
+    "site:local": "bundle exec ruby -rjekyll -r./_dev/plugins/local_apis.rb -S jekyll serve --host 127.0.0.1 --port 4001 --destination _site-dev",
+    "test": "npm run typecheck && npm run test:api && npm run test:sync && npm run test:identities && npm run test:admin",
+    "db:production": "wrangler d1 migrations apply DB --remote --config workers/api/wrangler.jsonc",
+    "deploy:all": "npm run deploy:api && npm run deploy:sync",
+    "deploy:api": "npm test && wrangler deploy --config workers/api/wrangler.jsonc",
+    "logs:api": "wrangler tail hockey-api",
+    "deploy:sync": "npm test && wrangler deploy --config workers/sync/wrangler.jsonc",
+    "logs:sync": "wrangler tail hockey-sync",
+    "build:admin": "npm run build -w @puhl/admin",
+    "dev:admin": "npm run dev -w @puhl/admin"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
     "node": "^22.24.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
     "wrangler": "^4.177.0"
-  }
+  },
+  "dependencies": {
+    "hono": "^4.13.28",
+    "ical.js": "^2.2.1",
+    "yaml": "^2.9.1"
+  },
+  "workspaces": [
+    "apps/admin"
+  ]
 }

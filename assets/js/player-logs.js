@@ -37,7 +37,9 @@ window.showPlayerLogs = function ({ rows, seasons, archives = {}, key, requested
       const score = side.score == null || opponent.score == null ? '' :
         (side.score > opponent.score ? 'W' : side.score < opponent.score ? 'L' : 'T') +
         ' ' + side.score + '–' + opponent.score;
-      const matches = player => key(player.name) === key(requested);
+      const matches = player => playerTeam.sePlayerId && player.sePlayerId
+        ? player.sePlayerId === playerTeam.sePlayerId
+        : key(player.name) === key(playerTeam.name);
       const skater = side.skaters?.find(matches);
       const goalie = side.goalies?.find(matches);
       if (!skater && !goalie) continue;

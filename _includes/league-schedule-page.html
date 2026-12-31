@@ -12,7 +12,7 @@
       <span id="schedule-week-label"></span>
       <button type="button" aria-label="Next week" onclick="shiftScheduleWeek(1)">&rsaquo;</button>
     </div>
-    <div id="day-selector" class="schedule-day-selector" aria-label="Upcoming game days"></div>
+    <div id="day-selector" class="schedule-day-selector" aria-label="Game days"></div>
   </div>
   <div id="schedule-filters" class="schedule-filters">
     <label id="show-all-teams-control" class="show-all-teams-control">
@@ -33,10 +33,13 @@ const STORAGE_KEY_TEAMS = 'puhl_selected_teams';
 const STORAGE_KEY_SHOW_ALL_TEAMS = 'puhl_show_all_teams';
 
 // --- League & Team Configurations ---
-const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
-{% capture stats_api_url_with_teams %}{% include stats-api-url.html url=site.data.api_config.stats_api_url %}{% endcapture %}
-
-const SCHEDULE_STATS_API_URL = {{ stats_api_url_with_teams | strip | jsonify }};
+const seasons = window.puhlSeasons;
+const activeSeason = window.puhlActive;
+const archives = {{ site.data.game_log_schedules | jsonify }};
+const LEAGUE_STRUCTURE = seasons[activeSeason].divisions;
+const SCHEDULE_STATS_API_URL = "{% include preview-api-url.html url=site.data.api_config.stats_api_url %}?subseason=" +
+  seasons[activeSeason].subseason + "&team_ids=" + Object.values(LEAGUE_STRUCTURE)
+    .flatMap(group => group.teams.map(team => team.statsTeamId)).filter(Boolean).join(",");
 const GAME_PAGE_MODE = {{ game_page_mode | jsonify }};
 
 Object.values(LEAGUE_STRUCTURE).forEach(league => {
@@ -98,11 +101,16 @@ function isEventActive(leagueKey, title) {
 }
 
 let masterAllEvents = [];
-let scheduleWeekOffset = 0;
-let selectedScoreDateKey = null;
-let selectedScheduleDateKey = null;
-let scoreDateInitialized = false;
-const { allTeamConfigs, getMatchupDetails, escapeLeaderHtml, gameDetailHref, getLocalDateKey, getScoreCardKey, loadPastGameDetails, loadPastScheduleResults, loadScheduleTeamLeaders, loadScheduleStandings, fetchDivisionEvents, renderScoreGroups } = window.createLeagueGames({ divisions: LEAGUE_STRUCTURE, seasonKey: {{ site.data.season_config.active_season | jsonify }}, statsUrl: SCHEDULE_STATS_API_URL, onUpdate: () => { if (masterAllEvents.length) renderListView(); } });
+const requestedDate = new URLSearchParams(window.location.search).get('date');
+const requestedDay = new Date(requestedDate + 'T12:00:00');
+const validDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') &&
+  !Number.isNaN(requestedDay.getTime()) && requestedDay.getDate() === Number(requestedDate.slice(-2));
+const scheduleWeekStart = validDate ? requestedDay : new Date();
+scheduleWeekStart.setHours(0, 0, 0, 0);
+scheduleWeekStart.setDate(scheduleWeekStart.getDate() - scheduleWeekStart.getDay());
+let selectedScoreDateKey = validDate ? requestedDate : null;
+let selectedScheduleDateKey = selectedScoreDateKey;
+const { allTeamConfigs, getMatchupDetails, escapeLeaderHtml, gameDetailHref, getLocalDateKey, getScoreCardKey, loadPastGameDetails, loadPastScheduleResults, loadScheduleTeamLeaders, loadScheduleStandings, fetchDivisionEvents, renderScoreGroups } = window.createLeagueGames({ divisions: LEAGUE_STRUCTURE, seasonKey: window.puhlActive, statsUrl: SCHEDULE_STATS_API_URL, onUpdate: () => { if (masterAllEvents.length) renderListView(); } });
 
 document.addEventListener('DOMContentLoaded', function() {
   loadSavedFilters();
@@ -251,44 +259,16 @@ function scrollToScheduleDay(dateKey) {
   window.scrollTo({ top: targetTop, behavior: 'smooth' });
 }
 
+function rememberScheduleDate(dateKey) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('date', dateKey);
+  history.replaceState(history.state, '', url);
+}
+
 function shiftScheduleWeek(amount) {
-  const activeEvents = masterAllEvents
-    .filter(event => isEventActive(event.leagueKey, event.title))
-    .filter(event => event.start);
-  const earliestEvent = activeEvents.reduce((earliest, event) =>
-    !earliest || new Date(event.start) < earliest ? new Date(event.start) : earliest, null);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const earliestOffset = earliestEvent
-    ? Math.min(0, Math.floor((new Date(earliestEvent.getFullYear(), earliestEvent.getMonth(), earliestEvent.getDate()) - today) / (7 * 24 * 60 * 60 * 1000)))
-    : 0;
-  const previousOffset = scheduleWeekOffset;
-  scheduleWeekOffset = Math.max(earliestOffset, scheduleWeekOffset + amount);
-  const offsetChange = scheduleWeekOffset - previousOffset;
-
-  if (GAME_PAGE_MODE === 'scores' && selectedScoreDateKey && offsetChange) {
-    const selectedDate = new Date(`${selectedScoreDateKey}T12:00:00`);
-    selectedDate.setDate(selectedDate.getDate() + offsetChange * 7);
-    selectedScoreDateKey = getLocalDateKey(selectedDate);
-  }
-
-  renderDaySelector(activeEvents);
-
-  if (GAME_PAGE_MODE === 'scores') {
-    renderListView();
-    return;
-  }
-
-  const weekStart = new Date(today);
-  weekStart.setDate(today.getDate() + scheduleWeekOffset * 7);
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekStart.getDate() + 7);
-  const firstGameInWeek = activeEvents
-    .filter(event => new Date(event.start) >= weekStart && new Date(event.start) < weekEnd)
-    .sort((a, b) => new Date(a.start) - new Date(b.start))[0];
-  selectedScheduleDateKey = firstGameInWeek ? getLocalDateKey(new Date(firstGameInWeek.start)) : null;
+  scheduleWeekStart.setDate(scheduleWeekStart.getDate() + amount * 7);
+  rememberScheduleDate(getLocalDateKey(scheduleWeekStart));
   renderListView();
-  if (selectedScheduleDateKey) scrollToScheduleDay(selectedScheduleDateKey);
 }
 
 async function fetchAllIcsEvents() {
@@ -296,39 +276,32 @@ async function fetchAllIcsEvents() {
 
   const promises = Object.keys(LEAGUE_STRUCTURE).map(async leagueKey => {
     try {
-      masterAllEvents.push(...await fetchDivisionEvents(leagueKey));
+      const events = await fetchDivisionEvents(leagueKey);
+      masterAllEvents.push(...events.map(event => ({ ...event, seasonKey: activeSeason })));
     } catch (err) {
       console.error(`Error fetching ICS for ${leagueKey}:`, err);
     }
   });
 
   await Promise.all(promises);
-  if (GAME_PAGE_MODE === 'scores' && !scoreDateInitialized) {
-    initializeScoreDate(masterAllEvents.filter(event => isEventActive(event.leagueKey, event.title) && event.start));
+  // SportsEngine's rolling calendar omits older games. Keep live times when available.
+  const byId = new Map(masterAllEvents.map(event => [event.gameId, event]));
+  for (const [seasonKey, season] of Object.entries(seasons)) {
+    for (const [date, gameId, away, home] of archives[season.subseason] || []) {
+      if (byId.has(gameId)) {
+        byId.get(gameId).seasonKey = seasonKey;
+        continue;
+      }
+      const first = allTeamConfigs.find(t => t.id === away);
+      const second = allTeamConfigs.find(t => t.id === home);
+      if (!first || !second) continue;
+      const event = { gameId, seasonKey, leagueKey:first.leagueKey, archiveOnly:true,
+        title:first.displayName + ' at ' + second.displayName, start:new Date(date + 'T12:00:00') };
+      masterAllEvents.push(event);
+      byId.set(gameId,event);
+    }
   }
   renderListView();
-}
-
-function initializeScoreDate(events) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayKey = getLocalDateKey(today);
-  const availableDates = Array.from(new Set(events.map(event => getLocalDateKey(new Date(event.start))))).sort();
-  const nextDate = availableDates.find(dateKey => dateKey >= todayKey);
-  const requestedDate = new URLSearchParams(window.location.search).get('date');
-  const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') && availableDates.includes(requestedDate)
-    ? requestedDate
-    : nextDate || availableDates[availableDates.length - 1] || todayKey;
-
-  selectedScoreDateKey = selectedDate;
-  scoreDateInitialized = true;
-
-  // The picker uses rolling seven-day ranges beginning today. Open the range
-  // containing the first available game so the selected date is visible.
-  const selected = new Date(`${selectedDate}T12:00:00`);
-  const dayDistance = Math.floor((Date.UTC(selected.getFullYear(), selected.getMonth(), selected.getDate()) -
-    Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
-  scheduleWeekOffset = Math.floor(dayDistance / 7);
 }
 
 function renderListView() {
@@ -348,9 +321,7 @@ function renderListView() {
 
   let visibleEvents;
   {
-    const weekStart = new Date();
-    weekStart.setHours(0, 0, 0, 0);
-    weekStart.setDate(weekStart.getDate() + scheduleWeekOffset * 7);
+    const weekStart = scheduleWeekStart;
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekEnd.getDate() + 7);
     visibleEvents = scheduledEvents.filter(event => {
@@ -422,8 +393,8 @@ function renderListView() {
             ? `<span id="schedule-result-${getScoreCardKey(event)}">${event.gameId ? 'Loading…' : 'Score unavailable'}</span>`
             : ''}</td>` : ''}
           <td class="division-cell">${LEAGUE_STRUCTURE[event.leagueKey]?.name || ''}</td>
-          <td class="time-cell">${timeStr}</td>
-          <td class="location-cell">${event.location}</td>
+          <td class="time-cell">${event.archiveOnly ? '—' : timeStr}</td>
+          <td class="location-cell">${escapeLeaderHtml(event.location || '—')}</td>
         </tr>
       `;
     });
@@ -437,7 +408,6 @@ function renderListView() {
 function renderDaySelector(events) {
   const selector = document.getElementById('day-selector');
   const weekLabel = document.getElementById('schedule-week-label');
-  const previousButton = document.getElementById('previous-schedule-week');
   if (!selector || !weekLabel) return;
 
   const eventCounts = {};
@@ -446,9 +416,7 @@ function renderDaySelector(events) {
     eventCounts[key] = (eventCounts[key] || 0) + 1;
   });
 
-  const firstDay = new Date();
-  firstDay.setHours(0, 0, 0, 0);
-  firstDay.setDate(firstDay.getDate() + scheduleWeekOffset * 7);
+  const firstDay = scheduleWeekStart;
   const lastDay = new Date(firstDay);
   lastDay.setDate(firstDay.getDate() + 6);
   const currentWeekKeys = Array.from({ length: 7 }, (_, index) => {
@@ -463,18 +431,8 @@ function renderDaySelector(events) {
   if (GAME_PAGE_MODE === 'schedule' && !weekGameKeys.includes(selectedScheduleDateKey)) {
     selectedScheduleDateKey = weekGameKeys[0] || null;
   }
-  const formatRangeDate = date => date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const formatRangeDate = date => date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   weekLabel.textContent = `${formatRangeDate(firstDay)} – ${formatRangeDate(lastDay)}`;
-  const validEvents = events.filter(event => event.start);
-  const earliestEvent = validEvents.reduce((earliest, event) =>
-    !earliest || new Date(event.start) < earliest ? new Date(event.start) : earliest, null);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const earliestOffset = earliestEvent
-    ? Math.min(0, Math.floor((new Date(earliestEvent.getFullYear(), earliestEvent.getMonth(), earliestEvent.getDate()) - today) / (7 * 24 * 60 * 60 * 1000)))
-    : 0;
-  if (previousButton) previousButton.disabled = scheduleWeekOffset <= earliestOffset;
-
   selector.innerHTML = Array.from({ length: 7 }, (_, index) => {
     const day = new Date(firstDay);
     day.setDate(firstDay.getDate() + index);
@@ -495,12 +453,14 @@ function renderDaySelector(events) {
 }
 
 function selectScoreDate(dateKey) {
+  rememberScheduleDate(dateKey);
   selectedScoreDateKey = dateKey;
   renderDaySelector(masterAllEvents.filter(event => event.start && isEventActive(event.leagueKey, event.title)));
   scrollToScheduleDay(dateKey);
 }
 
 function selectScheduleDate(dateKey) {
+  rememberScheduleDate(dateKey);
   selectedScheduleDateKey = dateKey;
   renderListView();
   scrollToScheduleDay(dateKey);

@@ -43,7 +43,7 @@ layout: default
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   const HOME_DIVISION_ORDER = ['novice', 'rec', 'comp'];
-  const LEAGUE_STRUCTURE = {% include league-structure-json.html %};
+  const LEAGUE_STRUCTURE = window.puhlSeasons[window.puhlActive].divisions;
   const standingsRequests = new Map();
 
   Object.values(LEAGUE_STRUCTURE).forEach(division => {

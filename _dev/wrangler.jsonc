@@ -1,13 +1,13 @@
 {
   "name": "puhl-local",
-  "main": "worker.js",
+  "main": "worker.ts",
   "compatibility_date": "2026-01-01",
   "workers_dev": false,
   "triggers": { "crons": ["0 2,14 * * *", "30 2,14 * * *"] },
   "d1_databases": [{
     "binding": "DB",
     "database_name": "hockey-local",
-    "database_id": "00000000-0000-0000-0000-000000000001",
+    "database_id": "00000000-0000-0000-0000-000000000002",
     "migrations_dir": "../workers/migrations",
     "remote": false
   }]

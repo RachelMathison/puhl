@@ -14,7 +14,7 @@ permalink: /game/
 <script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js"></script>
 <script>
 (() => {
-  const API_URL = 'https://score-sheet.portland.hockey/';
+  const API_URL = '{% include preview-api-url.html url="https://score-sheet.portland.hockey/" %}';
   const params = new URLSearchParams(window.location.search);
   const gameId = params.get('id');
   const returnDate = params.get('returnDate');
@@ -33,17 +33,17 @@ permalink: /game/
   const content = document.getElementById('game-detail-content');
   const status = document.getElementById('game-detail-status');
   const title = document.getElementById('game-detail-title');
-  const seasons = {% include published-seasons-json.html %};
+  const seasons = window.puhlSeasons;
   const archives = {{ site.data.game_log_schedules | jsonify }};
   const requestedSeason = params.get('season') || new URLSearchParams(returnTeam).get('season');
   const archivedSeason = Object.keys(seasons).find(key =>
     archives[seasons[key].subseason]?.some(([, id]) => id === gameId));
   const seasonKey = archivedSeason || (Object.hasOwn(seasons, requestedSeason)
-    ? requestedSeason : {{ site.data.season_config.active_season | jsonify }});
-  const { divisions: leagues, subseason, gpAdjustments } = seasons[seasonKey];
+    ? requestedSeason : window.puhlActive);
+  const { divisions: leagues, subseason } = seasons[seasonKey];
   const archive = archives[subseason];
-  const STATS_API_URL = statsUrl({{ site.data.api_config.stats_api_url | jsonify }});
-  const TEAM_STATS_API_URL = statsUrl({{ site.data.api_config.team_stats_api_url | jsonify }});
+  const STATS_API_URL = statsUrl("{% include preview-api-url.html url=site.data.api_config.stats_api_url %}");
+  const TEAM_STATS_API_URL = statsUrl("{% include preview-api-url.html url=site.data.api_config.team_stats_api_url %}");
   const themePrimaryColors = new Map();
   const statsRequests = new Map();
 
@@ -441,15 +441,6 @@ permalink: /game/
     const configs = teams.map(team => configuredTeamEntry(team.name));
     const selected = configs.map(config => config && entries.find(entry => entry.config?.leagueKey === config.leagueKey && sameConfiguredTeam(entry.config, config)));
     const valueOf = (entry, key) => {
-      const extraGames = Number(gpAdjustments?.[entry?.config?.leagueKey] || 0);
-      if (extraGames && ['gpg', 'gapg'].includes(key)) {
-        const stats = entry.row.stats;
-        const gamesPlayed = Number(stats?.team?.gp) - extraGames;
-        const total = key === 'gpg' ? stats?.skater?.goals : stats?.goalie?.ga;
-        return gamesPlayed > 0 && total !== null && total !== undefined && total !== '' && Number.isFinite(Number(total))
-          ? Number(total) / gamesPlayed
-          : null;
-      }
       const value = entry?.row.stats?.team?.[key];
       return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
     };

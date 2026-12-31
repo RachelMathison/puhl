@@ -1,25 +1,70 @@
 # Local development
 
 From the repository root, install dependencies with `npm ci` and `bundle install`.
-Run these commands in separate terminals and leave both open.
+Use `bundle exec jekyll serve` to preview the site at http://localhost:4000
+against https://api.portland.hockey. This preview needs no local Worker.
+The extra ice feed stays separate. Static builds keep the original public URLs.
+
+For local D1 development, run these commands in separate terminals.
 
 1. `npm run dev` applies pending migrations to local D1 and serves the
    read API at http://127.0.0.1:8787.
-2. `npm run site:local` serves http://127.0.0.1:4000 and rewrites only
+2. `npm run site:local` serves http://127.0.0.1:4001 and rewrites only
    generated files in `_site-dev`. A regular Jekyll build uses production URLs.
 
 Stop each with Ctrl+C. Restart the Worker after adding migrations.
 Local database state persists under `_dev/.wrangler`. The placeholder database
 ID is local only. Do not deploy this configuration.
 
+## Production
+
+The read API runs at https://api.portland.hockey/seasons. The existing
+website still uses its original domains. Both Workers bind to D1 `hockey`.
+The private `hockey-sync` Worker runs at 02:00 and 14:00 UTC for games and
+rosters, then at 02:30 and 14:30 UTC for reports. No local watcher is needed
+for production. Check Worker logs for report failures and `sync_runs` in D1
+for game and roster results.
+
+Run commands from the repository root. `npm test` expects seeded local D1.
+Use `npm run db:production` for reviewed pending migrations. Deploy with
+`npm run deploy:api`, `npm run deploy:sync` or `npm run deploy:all`.
+These run the checks before publishing. Use `npm run logs:api` and
+`npm run logs:sync` for live logs. Redeploy both when changing active seasons.
+
+## Read API
+
+`workers/api/index.ts` registers the Hono routes. The local Worker in
+`_dev/worker.ts` adds the health check and scheduled jobs. Requests to
+`/schedule-worker/` and the root of `schedule-worker.portland.hockey`
+use the same handler. The same convention applies to the other legacy hosts.
+
+- `http.ts` handles allowed methods, CORS and caching.
+- `routes/` validates inputs and builds responses.
+- `queries/` contains D1 queries and bindings.
+- `utils/` formats calendar events and combines player and goalie lines.
+
+Run `npm run typecheck` and `npm run test:api` after API changes. The
+integration tests use the seeded local D1 database with outbound fetch disabled.
+
+## Database baseline
+
+`workers/migrations/0001_initial.sql` creates the full schema and seeds PUHL
+and its three divisions. It requires an empty database. Subsequent migrations
+start at `0002`. Use Wrangler migrations so D1 records the baseline once.
+
+The local binding now uses a fresh placeholder ID ending in 002. An older
+local database ending in 001 remains separate. Reimporting sports data on
+another machine will not recreate manual player links or exclusions.
+
+Production has migrations 0001 and 0002 and the initial Fall 2026 and
+Spring 2027 data. Leave applied migrations unchanged. Migration 0003 adds league-scoped teams, per-team calendar tags and team_roster. Back up D1 before the upgrade. Test on a copy first, then coordinate deployment of the Workers with the roster rename.
+
 Check http://127.0.0.1:8787/health for the three seeded divisions.
 
 ## D1 read API
 
-To populate an empty local database, run `npm run db:local`, `npm run import:fall`,
-`npm run sync:spring` and `npm run sync:reports` in order. The last command
-refreshes both seasons' official reports. Use `npm run test:api` to check
-the seeded database with outbound fetch disabled.
+Run `npm run db:local`, `npm run import:season -- fall_2026` and
+`npm run sync:current` to populate local D1. The API tests use a mock live feed.
 
 Use `/seasons` to find team IDs, division tags and subseasons. Example paths:
 
@@ -30,38 +75,34 @@ Use `/seasons` to find team IDs, division tags and subseasons. Example paths:
 - `/puhl-stats-players/?subseason=964738` and `/puhl-stats-teams/?subseason=964738`
   accept an optional comma-separated `team_ids` filter.
 
-Schedules use the game tables. Scoresheets use snapshots. Official standings
-and regular-season stats are stored separately because SportsEngine's totals
-can differ from game logs. No read handler contacts SportsEngine. Missing
-reports return errors instead of triggering external requests.
+The active schedule combines finalized D1 games with a fresh SportsEngine
+calendar on every request. Game IDs prevent duplicates. Unscored games stay
+visible until a final is imported if still present on the feed. The API returns
+502 when the feed fails. Historical schedules and all statistical reads use D1.
+Migration 0002 removes the original unscored PUHL schedule placeholders.
 
-## Spring 2027 regular season
+## Current season
 
-Run `npm run db:local` first. Use `npm run sync:spring` once or leave
-`npm run sync:watch` running in its own terminal. The watcher runs immediately
-and at 02:00 and 14:00 UTC (6 am/pm PST, 7 am/pm PDT). Stop with Ctrl+C.
-It needs this computer awake and online. Wrangler dev alone does not run timers.
-The local /cdn-cgi/handler/scheduled endpoint triggers the game and roster import.
-The second cron (`30 2,14 * * *`) refreshes Spring reports. The Node watcher
-refreshes those reports immediately after each game and roster import.
-No cloud schedule is deployed.
+Use the [season editor](../workers/admin/README.md) to save and activate seasons in D1. The team catalog still comes from `_data/league_structure.yml`.
 
-The Worker reads the 13 Spring teams for subseason 969992. It compares both
-schedules, checks each roster, and processes up to ten completed games per run.
-It checks finals again after one and seven days. Missing games, mismatched
-teams and unresolved stat lines require review and are retried. Missing
-registrations are never removed and manual player links are preserved.
-Use `SELECT * FROM sync_runs ORDER BY run_id DESC LIMIT 5` to inspect results.
-The public website still reads its existing API configuration. The local site
-uses the D1 routes with Fall selected. Extra ice and training feeds are separate.
+Use `npm run sync:current` once or `npm run sync:watch` for 02:00 and 14:00 UTC.
+The watcher also refreshes current reports after each run. The Worker uses
+a separate report trigger 30 minutes later. Only the configured current season
+is scheduled. No cloud schedule is deployed. The game job checks both team
+schedules and each roster, imports up to ten past finals per run, and checks
+for corrections after one and seven days. Inspect `sync_runs` for errors.
 
-## Fall 2026 archive
+## Historical seasons
 
-Run `npm run db:local` and then `npm run import:fall` from the repository root.
-This local-only backfill uses SportsEngine regular season 964738 and playoffs
-966525. It caches public HTML under `_dev/.wrangler/fall`. Repeat runs reuse
-the cache, preserve manual player links, and skip unchanged games. A changed
-snapshot stops the import for review. This is not a scheduled refresh.
+Add a non-draft season with a name, subseason ID, division tags and team IDs.
+Supply `playoff_subseason` if applicable. Optional archive counts validate
+the download. Run `npm run import:season -- fall_2026` with the desired
+non-active key. This local-only import includes official reports. Add
+`--offline` to reuse cached HTML without refreshing reports. Repeat imports
+preserve player links and skip unchanged games. Changed snapshots stop for review.
+Use `npm run sync:reports -- fall_2026` to refresh only that season's reports.
+
+### Fall 2026 exceptions
 
 The first 12 Novice games have team results only. The printable sheets lack
 individual PPG and PPA. The September 27 Shags–Hooters final (45762874) is

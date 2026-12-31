@@ -9,6 +9,7 @@ comp:
       imagePath: "/assets/images/teams/bushtits.png"
     - name: "Spread Eagles"
       id: "eagles"
+      database_name: "Eagles"
       statsAliases:
         - "Eagles"
         - "Spread Eagles"
@@ -22,10 +23,13 @@ comp:
       imagePath: "/assets/images/teams/hooters.png"
     - name: "Imperial Shags"
       id: "shags"
+      sportsengine_name: "Shags"
       abbreviation: "SHAG"
       imagePath: "/assets/images/teams/shags.png"
     - name: "Scissor Tailed Flycatchers"
       id: "scissor"
+      database_name: "Scissor Tailed"
+      sportsengine_name: "Scissor Tailed"
       abbreviation: "STF"
       statsAliases:
         - "Scissor Tailed"
@@ -64,6 +68,7 @@ novice:
     - name: "Chinstrap Penguins"
       shortName: "Penguins"
       id: "penguins"
+      database_name: "Penguins"
       abbreviation: "PENS"
       statsAliases:
         - "Pens"

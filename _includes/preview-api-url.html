@@ -1,0 +1,6 @@
+{%- assign preview_port = site.port | plus: 0 -%}
+{%- if site.serving and preview_port == 4000 -%}
+  {{- site.data.api_config.production_base -}}/{{ include.url | remove: 'https://' | split: '.' | first }}/
+{%- else -%}
+  {{- include.url -}}
+{%- endif -%}

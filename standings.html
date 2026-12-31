@@ -43,7 +43,7 @@ permalink: /standings/
 
 <script>
   // Site Configuration Injected via Jekyll Data File (_data/team_config.yml)
-  const DIVISIONS = {% include league-structure-json.html %};
+  const DIVISIONS = window.puhlSeasons[window.puhlActive].divisions;
 
   let standingsByDivision = {};
   let divisionErrors = {};

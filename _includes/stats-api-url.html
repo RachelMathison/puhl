@@ -1,6 +1,6 @@
 {%- assign config = site.data.season_config -%}
 {%- assign selected = config.seasons[config.active_season] -%}
-{{- include.url -}}{%- if include.url contains '?' -%}&{%- else -%}?{%- endif -%}subseason={{ selected.subseason }}&team_ids=
+{% include preview-api-url.html url=include.url %}{%- if include.url contains '?' -%}&{%- else -%}?{%- endif -%}subseason={{ selected.subseason }}&team_ids=
 {%- assign separator = '' -%}
 {%- for division in site.data.league_structure -%}
   {%- assign division_key = division[0] -%}

@@ -1,0 +1,302 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Roster strength · PUHL</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f2f5f7;
+        color: #142d40;
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      header {
+        background: #102a40;
+        color: white;
+        border-top: 5px solid #46d5ba;
+      }
+      main,
+      .wrap {
+        width: min(1090px, 94%);
+        margin: auto;
+      }
+      .wrap {
+        padding: 26px 0 0;
+      }
+      h1 {
+        font-size: clamp(30px, 5vw, 46px);
+        letter-spacing: -0.04em;
+        margin: 14px 0 0;
+      }
+      h2 {
+        font-size: 22px;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      p {
+        margin: 5px 0 14px;
+        color: #526779;
+      }
+      .small,
+      th {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .top,
+      .line,
+      .team,
+      .switch {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .top,
+      .line {
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .top {
+        color: #91efda;
+      }
+      .top span:last-child {
+        color: #d3e1ea;
+      }
+      header p {
+        color: #c3d7e5;
+      }
+      button,
+      select {
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+        color: inherit;
+        border: 0;
+        background: none;
+      }
+      select {
+        background: white;
+        border: 1px solid #bacbd4;
+        padding: 9px;
+        border-radius: 7px;
+        max-width: 100%;
+      }
+      .switch {
+        gap: 20px;
+        overflow: auto;
+      }
+      .switch button {
+        padding: 13px 0;
+        border-bottom: 4px solid transparent;
+        color: #bdceda;
+      }
+      .switch [aria-pressed="true"] {
+        border-color: #59dfc7;
+        color: white;
+      }
+      main {
+        padding: 24px 0 60px;
+      }
+      section,
+      details {
+        background: white;
+        border: 1px solid #dae2e8;
+        border-radius: 12px;
+        overflow: hidden;
+        margin-bottom: 20px;
+      }
+      .pad,
+      summary {
+        padding: 18px 22px;
+      }
+      .pad p:last-child {
+        margin-bottom: 0;
+      }
+      .scroll {
+        overflow: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        white-space: nowrap;
+        text-align: right;
+      }
+      td,
+      th {
+        padding: 12px 16px;
+        border-top: 1px solid #e7edf1;
+      }
+      th {
+        background: #f7f9fb;
+        color: #536878;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+        padding-left: 22px;
+      }
+      td:last-child,
+      th:last-child {
+        padding-right: 22px;
+      }
+      img {
+        width: 38px;
+        height: 38px;
+        object-fit: contain;
+      }
+      .rank {
+        color: #738493;
+        width: 14px;
+      }
+      .team {
+        font-weight: 650;
+        text-align: left;
+        padding: 0;
+      }
+      .team:hover {
+        text-decoration: underline;
+      }
+      tr.selected {
+        background: #eafaf6;
+        box-shadow: inset 4px 0 #0b907b;
+      }
+      .plus {
+        color: #007462;
+      }
+      .minus {
+        color: #a14132;
+      }
+      .delta {
+        font-weight: 750;
+        font-size: 17px;
+      }
+      .bar {
+        display: inline-block;
+        width: 68px;
+        height: 6px;
+        background: #dfe8ec;
+        border-radius: 6px;
+        overflow: hidden;
+        margin-right: 8px;
+        vertical-align: middle;
+      }
+      .bar i {
+        display: block;
+        background: #248b85;
+        height: 100%;
+      }
+      small {
+        color: #647689;
+        font-size: 13px;
+      }
+      summary {
+        font-weight: 700;
+        cursor: pointer;
+      }
+      details .pad {
+        padding-top: 0;
+      }
+      .tag {
+        font-size: 12px;
+        padding: 3px 7px;
+        color: #795318;
+        background: #fff3d9;
+        border-radius: 5px;
+        margin-left: 7px;
+      }
+      #status {
+        padding: 18px;
+      }
+      #status:empty {
+        display: none;
+      }
+      #detail {
+        scroll-margin-top: 12px;
+      }
+      #detail .line {
+        margin-bottom: 10px;
+      }
+      button:focus-visible {
+        outline: 3px solid #2ea990;
+      }
+      @media (max-width: 650px) {
+        td,
+        th {
+          padding: 10px 9px;
+          font-size: 13px;
+        }
+        td:first-child,
+        th:first-child {
+          padding-left: 12px;
+        }
+        .team {
+          gap: 6px;
+          white-space: normal;
+          min-width: 145px;
+        }
+        img {
+          width: 28px;
+          height: 28px;
+        }
+        .pad,
+        summary {
+          padding: 14px;
+        }
+        .switch {
+          gap: 14px;
+          font-size: 14px;
+        }
+        .bar {
+          display: none;
+        }
+        .top {
+          font-size: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="top small">
+          <span>PUHL &nbsp; / &nbsp; Preseason</span
+          ><span>Private · Local preview</span>
+        </div>
+        <h1>Roster strength</h1>
+        <p id="subtitle">Loading local rosters…</p>
+        <div id="divisions" class="switch" aria-label="Division"></div>
+      </div>
+    </header>
+    <main>
+      <div class="line" style="margin-bottom: 16px">
+        <label style="font-weight: 650; cursor: pointer"
+          ><input
+            type="checkbox"
+            id="defense"
+            checked
+            style="
+              accent-color: #007462;
+              width: 18px;
+              height: 18px;
+              vertical-align: middle;
+            "
+          />
+          Include defensive projections</label
+        >
+        <small id="impact" aria-live="polite"></small>
+      </div>
+      <div id="status" role="status"></div>
+      <div id="view"></div>
+    </main>
+    <script src="/strength.js"></script>
+  </body>
+</html>

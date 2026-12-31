@@ -9,3 +9,5 @@ node_modules/
 .wrangler/
 _site-dev/
 .dev.vars*
+
+apps/*/dist/

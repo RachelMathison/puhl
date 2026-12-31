@@ -1,10 +1,11 @@
-# Copy a season, update the IDs and tags, remove draft, then set active_season.
+# Static fallback and legacy imports. Manage live seasons in the relational D1 admin editor.
 # draft: true hides unfinished seasons from the team selector.
 # Team keys match the stable ids in league_structure.yml.
 active_season: spring_2027
 seasons:
   spring_2027:
     name: "Spring 2027"
+    regular_season_games: 14
     subseason: "969992"
     divisions:
       comp:
@@ -29,11 +30,16 @@ seasons:
         calendar_tags: "9697091,9697092,9697093,9697094,9697095"
         team_ids:
           penguins: "10707416"
-          two cans: "10707417"
+          honkers: "10707417"
           pigeons: "10707418"
-          honkers: "10707419"
+          two cans: "10707419"
   fall_2026:
     name: "Fall 2026"
+    archive:
+      expected_games: 89
+      expected_registrations: 206
+      comparison_exclusion: "45762874"
+
     subseason: "964738"
     playoff_subseason: "966525"
     # Confirmed winners and final game IDs, keyed by division.
@@ -41,9 +47,6 @@ seasons:
       comp: { team: "shags", game: "46097383" }
       rec: { team: "coqs", game: "46097391" }
       novice: { team: "penguins", game: "46105313" }
-    # Extra games included in reported team GP totals.
-    team_stats_gp_adjustments:
-      novice: 6
     divisions:
       comp:
         standings_id: "9565189"

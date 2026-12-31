@@ -1,3 +1,5 @@
+production_base: "https://api.portland.hockey"
+local_base: "http://127.0.0.1:8787"
 extra_ice_url: "https://puhl-extra-ice.portland.hockey/"
 stats_api_url: "https://puhl-stats-players.portland.hockey/"
 team_stats_api_url: "https://puhl-stats-teams.portland.hockey/"

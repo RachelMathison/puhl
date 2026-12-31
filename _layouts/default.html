@@ -16,13 +16,14 @@
     }
   } catch (error) {}
 </script>
+{% include runtime-seasons.html %}
 {% if page.url == '/team/' %}
 <script>
   (() => {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get('team') || params.get('team_id') || params.get('id');
-    const seasons = {% include published-seasons-json.html %};
-    const active = {{ site.data.season_config.active_season | jsonify }};
+    const seasons = window.puhlSeasons;
+    const active = window.puhlActive;
     const key = Object.hasOwn(seasons, params.get('season')) ? params.get('season') : active;
     window.teamSeason = { key, ...seasons[key] };
     if (!requested) return;

@@ -6,8 +6,8 @@
   {%- assign ids = selected.divisions[division_key] -%}
   {{ division[0] | jsonify }}: {
     "name": {{ division[1].name | jsonify }},
-    "icsUrl": "https://schedule-worker.portland.hockey/?tags={{ ids.calendar_tags }}",
-    "standingsUrl": "https://standings-worker.portland.hockey/?team={{ ids.standings_id }}&subseason={{ selected.subseason }}",
+    "icsUrl": "{% include preview-api-url.html url="https://schedule-worker.portland.hockey/" %}?tags={{ ids.calendar_tags }}",
+    "standingsUrl": "{% include preview-api-url.html url="https://standings-worker.portland.hockey/" %}?team={{ ids.standings_id }}&subseason={{ selected.subseason }}",
     "teams": [
       {%- for team in division[1].teams -%}
         {

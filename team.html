@@ -31,7 +31,7 @@ permalink: /team/
   <button type="button" id="team-schedule-tab" role="tab" aria-selected="false" aria-controls="team-schedule" tabindex="-1" data-team-tab="schedule">Schedule</button>
 </nav>
 <section id="team-roster" role="tabpanel" aria-labelledby="team-roster-tab">
-<h2>Team Points Leaders</h2>
+<h2 id="team-leaders-heading">Team Points Leaders</h2>
 <div class="stats-container">
   <div class="team-summary-grid" id="team-summary" aria-label="Team summary" hidden>
     <article class="team-summary-card" id="team-points"><h2>Points</h2><p class="stats-empty">Loading leaders...</p></article>
@@ -99,8 +99,8 @@ permalink: /team/
 (() => {
   const { key: seasonKey, divisions, subseason } = window.teamSeason;
   const params = new URLSearchParams(window.location.search);
-  const statsApi = {{ site.data.api_config.stats_api_url | jsonify }};
-  const teamStatsApi = {{ site.data.api_config.team_stats_api_url | jsonify }};
+  const statsApi = "{% include preview-api-url.html url=site.data.api_config.stats_api_url %}";
+  const teamStatsApi = "{% include preview-api-url.html url=site.data.api_config.team_stats_api_url %}";
   function seasonStatsUrl(endpoint) {
     const url = new URL(endpoint, window.location.href);
     const ids = Object.values(divisions).flatMap(division => division.teams.map(team => team.statsTeamId)).filter(Boolean);
@@ -132,7 +132,7 @@ permalink: /team/
 
   const divisionKey = Object.keys(divisions).find(key => divisions[key] === team.division);
   const champion = window.teamSeason.champions?.[divisionKey];
-  if (seasonKey !== {{ site.data.season_config.active_season | jsonify }} && champion?.team === team.id) {
+  if (seasonKey !== window.puhlActive && champion?.team === team.id) {
     const banner = document.getElementById('team-championship');
     document.getElementById('team-championship-title').textContent = `${window.teamSeason.name} Division Champions`;
     banner.href = window.siteAssetUrl('/game/') + '?' + new URLSearchParams({ id: champion.game, season: seasonKey });
@@ -151,6 +151,7 @@ permalink: /team/
   league.hidden = false;
   document.getElementById('team-season-control').hidden = false;
   const seasonSelect = document.getElementById('team-season');
+  seasonSelect.replaceChildren(...Object.entries(window.puhlSeasons).map(([key, s]) => new Option(s.name, key)));
   seasonSelect.value = seasonKey;
   seasonSelect.addEventListener('change', () => {
     const url = new URL(window.location.href);
@@ -204,7 +205,9 @@ permalink: /team/
     const name = player.name || 'Unknown player';
     const label = escape(hideGoalieTag ? name.replace(/\s*-\s*\(G\)\s*$/i, '') : name);
     if (!player.name) return label;
-    return `<a href="{{ '/player/' | relative_url }}?name=${encodeURIComponent(player.name)}">${label}</a>`;
+    const params = new URLSearchParams({ name: player.name });
+    if (player.playerId) params.set('playerId', player.playerId);
+    return `<a href="{{ '/player/' | relative_url }}?${params}">${label}</a>`;
   }
 
   function renderLeaders(id, heading, players, key, ascending = false) {
@@ -372,7 +375,7 @@ permalink: /team/
     };
     const format = (player, key) => {
       const value = player[key];
-      if (key === 'name') return playerNameMarkup(player);
+      if (key === 'name') return player.rosterOnly ? escape(player.name) : playerNameMarkup(player);
       if (value === undefined || value === null || value === '') return '&ndash;';
       if (['gaa', 'avgPts', 'svPct'].includes(key) && Number.isFinite(Number(value))) {
         return Number(value).toFixed(key === 'svPct' ? 3 : 2);
@@ -402,12 +405,40 @@ permalink: /team/
   }
 
   async function loadPlayers() {
+    const rosterBase = statsApi.startsWith('{{ site.data.api_config.local_base }}/')
+      ? '{{ site.data.api_config.local_base }}' : '{{ site.data.api_config.production_base }}';
+    const rosterUrl = new URL(`/teams/${team.statsTeamId}/roster`, rosterBase);
+    rosterUrl.searchParams.set('subseason', subseason);
     try {
       const url = new URL(statsApi);
       url.searchParams.set('subseason', subseason);
       url.searchParams.set('team_ids', team.statsTeamId);
-      const data = await fetchJson(url);
-      if (data.errors?.length || !Array.isArray(data.skaters) || !Array.isArray(data.goalies)) throw new Error('Player statistics unavailable');
+      const [statsResult, rosterResult] = await Promise.allSettled([fetchJson(url), fetchJson(rosterUrl)]);
+      const report = statsResult.value;
+      const roster = rosterResult.value?.players || [];
+      const valid = !report?.errors?.length && Array.isArray(report?.skaters) && Array.isArray(report?.goalies);
+      if (!valid && !roster.length) throw new Error('Player statistics unavailable');
+      const data = valid ? report : {skaters: [], goalies: []};
+      const lines = [...data.skaters, ...data.goalies];
+      if (roster.length && !lines.some(p => Number(p.gp) > 0)) {
+        document.getElementById('team-leaders-heading').textContent = `Roster (${roster.length})`;
+        document.getElementById('team-summary').hidden = true;
+        document.getElementById('team-skaters-heading').hidden = true;
+        document.getElementById('team-goalies-heading').closest('section').hidden = true;
+        const columns = [['name', 'Player'], ['role', 'Position']];
+        if (roster.some(p => p.number != null)) columns.unshift(['number', '#']);
+        renderPlayerTable('team-skaters', roster.map(p => ({
+          ...p, rosterOnly: true, role: p.position === 'goalie' ? 'Goalie' : 'Skater'
+        })), columns, 'name', true);
+        return;
+      }
+      // Keep registered players visible even if they missed the first game.
+      const reported = new Map(lines.map(p => [p.sePlayerId || p.profileUrl?.match(/roster_players\/(\d+)/)?.[1], p]));
+      for (const player of roster) {
+        const line = player.sePlayerId && reported.get(player.sePlayerId);
+        if (line) line.number = player.number ?? line.number;
+        else data[player.position === 'goalie' ? 'goalies' : 'skaters'].push({...player, rosterOnly: true});
+      }
       renderLeaders('team-points', 'Points', data.skaters, 'pts');
       renderLeaders('team-goals', 'Goals', data.skaters, 'g');
       renderLeaders('team-assists', 'Assists', data.skaters, 'a');
